@@ -1017,9 +1017,6 @@ internal object IntegrityCheckingUniffiLib : Library {
         if (uniffi_vpnhide_checks_checksum_func_check_getsockopt_bind() != 63740.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
-        if (uniffi_vpnhide_checks_checksum_func_check_gso_asymmetry() != 575.toShort()) {
-            throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-        }
         if (uniffi_vpnhide_checks_checksum_func_check_inet_diag() != 60175.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
@@ -1148,9 +1145,6 @@ internal object IntegrityCheckingUniffiLib : Library {
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_checksum_func_check_getsockopt_bind(): Short
-
-    @JvmStatic
-    external fun uniffi_vpnhide_checks_checksum_func_check_gso_asymmetry(): Short
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_checksum_func_check_inet_diag(): Short
@@ -1291,9 +1285,6 @@ internal object UniffiLib : Library {
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_fn_func_check_getsockopt_bind(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
-
-    @JvmStatic
-    external fun uniffi_vpnhide_checks_fn_func_check_gso_asymmetry(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_fn_func_check_inet_diag(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
@@ -1822,15 +1813,6 @@ public fun `checkGetsockoptBind`(): CheckOutput =
     FfiConverterTypeCheckOutput.lift(
         uniffiRustCall { uniffiRustCallStatus ->
             UniffiLib.uniffi_vpnhide_checks_fn_func_check_getsockopt_bind(
-                uniffiRustCallStatus,
-            )
-        },
-    )
-
-public fun `checkGsoAsymmetry`(): CheckOutput =
-    FfiConverterTypeCheckOutput.lift(
-        uniffiRustCall { uniffiRustCallStatus ->
-            UniffiLib.uniffi_vpnhide_checks_fn_func_check_gso_asymmetry(
                 uniffiRustCallStatus,
             )
         },

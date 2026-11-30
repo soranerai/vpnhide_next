@@ -317,7 +317,6 @@
     <string name="check_natt_keepalive_offload" translatable="false">NAT-T keepalive offload</string>
     <string name="check_arm_timing" translatable="false">Измерение таймингов ARM CNTVCT</string>
     <string name="check_udp_queue_pressure" translatable="false">udp_sendmsg sk_sndbuf timing</string>
-    <string name="check_gso_asymmetry" translatable="false">setsockopt UDP_SEGMENT probe</string>
     <string name="check_ipv6_link_local_bruteforce" translatable="false">Зондирование интерфейсов IPv6 Link-Local</string>
     <string name="check_tcp_info_mss" translatable="false">getsockopt TCP_INFO MSS</string>
     <string name="check_qdisc_by_ifindex" translatable="false">Зондирование RTM_GETQDISC по ifindex</string>

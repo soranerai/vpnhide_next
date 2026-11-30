@@ -24,7 +24,6 @@ import dev.soranerai.vpnhidenext.checks.checkBpfIfaceMap
 import dev.soranerai.vpnhidenext.checks.checkGetifaddrs
 import dev.soranerai.vpnhidenext.checks.checkGetsocknameSpoof
 import dev.soranerai.vpnhidenext.checks.checkGetsockoptBind
-import dev.soranerai.vpnhidenext.checks.checkGsoAsymmetry
 import dev.soranerai.vpnhidenext.checks.checkInetDiag
 import dev.soranerai.vpnhidenext.checks.checkIoctlSiocgifconf
 import dev.soranerai.vpnhidenext.checks.checkIoctlSiocgifflags
@@ -120,7 +119,6 @@ private val NATIVE_CHECK_HOOK_BITS: Map<Int, IntArray> =
         R.string.check_tcp_mss to intArrayOf(12), // HOOK_GETSOCKOPT (spoofs IP_MTU + TCP_MAXSEG)
         R.string.check_udp_pmtu to intArrayOf(11), // HOOK_SETSOCKOPT (changes IP_MTU_DISCOVER→PMTUDISC_DONT)
         R.string.check_netlink_getneigh to intArrayOf(), // RTM_GETNEIGH not hooked; always runs
-        R.string.check_gso_asymmetry to intArrayOf(11), // HOOK_SETSOCKOPT (zeroes UDP_SEGMENT to block GSO probe)
         R.string.check_ipv6_link_local_bruteforce to intArrayOf(28, 29), // HOOK_INET6_BIND_LL, HOOK_UDPV6_SENDMSG
         R.string.check_uid_route_rules_leak to intArrayOf(8), // HOOK_FIB_RULE_FILL (RTM_GETRULE)
         R.string.check_tcp_info_mss to intArrayOf(12), // HOOK_GETSOCKOPT (spoofs TCP_INFO MSS fields)
@@ -178,7 +176,6 @@ private val NATIVE_CHECK_TIER: Map<Int, NativeCheckTier> =
         R.string.check_tcp_mss to NativeCheckTier.ADVANCED,
         R.string.check_udp_pmtu to NativeCheckTier.ADVANCED,
         R.string.check_netlink_getneigh to NativeCheckTier.ADVANCED,
-        R.string.check_gso_asymmetry to NativeCheckTier.EXTREME,
         R.string.check_ipv6_link_local_bruteforce to NativeCheckTier.EXTREME,
         R.string.check_uid_route_rules_leak to NativeCheckTier.ADVANCED,
         R.string.check_tcp_info_mss to NativeCheckTier.EXTREME,
@@ -274,7 +271,6 @@ internal fun getPlaceholderResults(
             R.string.check_tcp_mss,
             R.string.check_udp_pmtu,
             R.string.check_netlink_getneigh,
-            R.string.check_gso_asymmetry,
             R.string.check_ipv6_link_local_bruteforce,
             R.string.check_uid_route_rules_leak,
             R.string.check_tcp_info_mss,
@@ -373,7 +369,6 @@ internal suspend fun runAllChecks(
                 skipOrRun(R.string.check_tcp_mss) { checkTcpMss() },
                 skipOrRun(R.string.check_udp_pmtu) { checkUdpPmtu() },
                 skipOrRun(R.string.check_netlink_getneigh) { checkNetlinkGetneigh() },
-                skipOrRun(R.string.check_gso_asymmetry) { checkGsoAsymmetry() },
                 skipOrRun(R.string.check_ipv6_link_local_bruteforce) { checkIpv6LinkLocalBruteforce() },
                 skipOrRun(R.string.check_uid_route_rules_leak) { checkUidRouteRulesLeak() },
                 skipOrRun(R.string.check_tcp_info_mss) { checkTcpInfoMss() },

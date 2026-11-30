@@ -2727,58 +2727,6 @@ fn cmsg_align(len: usize) -> usize {
 }
 
 #[uniffi::export]
-pub fn check_gso_asymmetry() -> CheckOutput {
-    if check_anti_debug() {
-        return CheckOutput::pass("unable to run check".to_string());
-    }
-    unsafe {
-        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
-        if fd < 0 {
-            return CheckOutput::fail("check error");
-        }
-
-        let gso_size: libc::c_int = 1200;
-        let opt_ret = libc::setsockopt(
-            fd,
-            libc::IPPROTO_UDP,
-            103, // UDP_SEGMENT
-            std::ptr::from_ref(&gso_size).cast(),
-            std::mem::size_of_val(&gso_size) as libc::socklen_t,
-        );
-
-        if opt_ret < 0 {
-            libc::close(fd);
-            return CheckOutput::fail("VPN detected");
-        }
-
-        let mut dest: libc::sockaddr_in = std::mem::zeroed();
-        dest.sin_family = libc::AF_INET as libc::sa_family_t;
-        dest.sin_port = 53u16.to_be();
-        dest.sin_addr.s_addr = 0x08080808; // 8.8.8.8
-
-        if libc::connect(
-            fd,
-            std::ptr::from_ref(&dest).cast(),
-            std::mem::size_of_val(&dest) as libc::socklen_t,
-        ) < 0
-        {
-            libc::close(fd);
-            return CheckOutput::fail("check error");
-        }
-
-        let large_buffer = vec![0u8; 10000];
-        let send_ret = libc::send(fd, large_buffer.as_ptr().cast(), large_buffer.len(), 0);
-        libc::close(fd);
-
-        if send_ret < 0 {
-            CheckOutput::fail("VPN detected")
-        } else {
-            CheckOutput::pass("not detected")
-        }
-    }
-}
-
-#[uniffi::export]
 pub fn check_timestamping_hw() -> CheckOutput {
     if check_anti_debug() {
         return CheckOutput::pass("unable to run check".to_string());
@@ -3455,7 +3403,6 @@ pub fn run_all_checks_cli() {
         ("check_direct_syscall", check_direct_syscall),
         ("check_traceroute_rtt", check_traceroute_rtt),
         ("check_arm_timing", check_arm_timing),
-        ("check_gso_asymmetry", check_gso_asymmetry),
         ("check_timestamping_hw", check_timestamping_hw),
         (
             "check_ipv6_link_local_bruteforce",
