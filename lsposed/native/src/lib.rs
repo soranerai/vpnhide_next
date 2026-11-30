@@ -3362,6 +3362,1076 @@ pub fn check_rtm_getlink_trim_oracle() -> CheckOutput {
     }
 }
 
+// Local interface-index probes adapted from VPN Table Probe.
+mod session_findings {
+    use super::CheckOutput;
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+    const ABSENT: u32 = i32::MAX as u32;
+
+    fn errno() -> i32 {
+        std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO)
+    }
+
+    fn socket_probe(kind: u32, index: u32) -> i32 {
+        let family = if kind == 0 || kind == 2 {
+            libc::AF_INET
+        } else {
+            libc::AF_INET6
+        };
+        let fd = unsafe { libc::socket(family, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
+        if fd < 0 {
+            return errno();
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let value = match kind {
+            0 => {
+                let mut bytes = vec![0u8; 12];
+                bytes[8..12].copy_from_slice(&index.to_ne_bytes());
+                bytes
+            }
+            2 | 3 => index.to_be_bytes().to_vec(),
+            _ => index.to_ne_bytes().to_vec(),
+        };
+        let result = if kind == 5 {
+            let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+            addr.sin6_family = libc::AF_INET6 as _;
+            addr.sin6_scope_id = index;
+            addr.sin6_addr.s6_addr = [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+            unsafe {
+                libc::bind(
+                    fd.as_raw_fd(),
+                    (&addr as *const libc::sockaddr_in6).cast(),
+                    std::mem::size_of_val(&addr) as _,
+                )
+            }
+        } else {
+            let (level, option) = match kind {
+                0 => (libc::IPPROTO_IP, libc::IP_MULTICAST_IF),
+                1 => (libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF),
+                2 => (libc::IPPROTO_IP, 50),
+                3 => (libc::IPPROTO_IPV6, 76),
+                4 => (libc::SOL_SOCKET, 62),
+                _ => return libc::EINVAL,
+            };
+            unsafe {
+                libc::setsockopt(
+                    fd.as_raw_fd(),
+                    level,
+                    option,
+                    value.as_ptr().cast(),
+                    value.len() as _,
+                )
+            }
+        };
+        if result == 0 { 0 } else { errno() }
+    }
+
+    pub(super) fn check(kind: u32) -> CheckOutput {
+        if (6..=17).contains(&kind) {
+            return check_point(kind);
+        }
+        if (18..=23).contains(&kind) {
+            return check_dump(kind);
+        }
+        if (25..=27).contains(&kind) {
+            return check_socket_comparison(kind);
+        }
+        if (28..=33).contains(&kind) {
+            return check_alias(kind);
+        }
+        if (34..=36).contains(&kind) {
+            return check_route_variant(kind);
+        }
+        if kind > 5 {
+            return CheckOutput::network_blocked("Unknown probe");
+        }
+        let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
+        let expected = if kind == 0 || kind == 2 || kind == 3 {
+            libc::EADDRNOTAVAIL
+        } else {
+            libc::ENODEV
+        };
+        let (control, absent) = (socket_probe(kind, lo), socket_probe(kind, ABSENT));
+        if lo == 0 || control != 0 || absent != expected {
+            return CheckOutput::network_blocked(format!(
+                "Control unavailable: lo={control}, absent={absent}"
+            ));
+        }
+        let mut hits = Vec::new();
+        let mut count = 0;
+        let mut unexpected = 0;
+        for index in 1..=128 {
+            let mut name = [0 as libc::c_char; libc::IF_NAMESIZE];
+            if !unsafe { libc::if_indextoname(index, name.as_mut_ptr()) }.is_null() {
+                continue;
+            }
+            count += 1;
+            let a = socket_probe(kind, index);
+            let b = socket_probe(kind, index);
+            if a == 0 && b == 0 {
+                hits.push(index);
+            } else if a != expected || b != expected {
+                unexpected += 1;
+            }
+        }
+        if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Unnamed interface indices accepted twice: {hits:?}; checked={count}, ambiguous={unexpected}. Network state may have changed; these indices are not necessarily VPN interfaces."
+            ))
+        } else if unexpected > 0 {
+            CheckOutput::network_blocked(format!(
+                "Inconclusive: checked={count}, ambiguous={unexpected}"
+            ))
+        } else {
+            CheckOutput::pass(format!(
+                "No unnamed interface indices accepted; checked={count}, controls passed"
+            ))
+        }
+    }
+
+    fn attr(payload: &mut Vec<u8>, kind: u16, data: &[u8]) {
+        let len = (4 + data.len()) as u16;
+        payload.extend_from_slice(&len.to_ne_bytes());
+        payload.extend_from_slice(&kind.to_ne_bytes());
+        payload.extend_from_slice(data);
+        while payload.len() % 4 != 0 {
+            payload.push(0);
+        }
+    }
+
+    /// Returns the kernel errno, or zero for a validated point reply.
+    fn point_probe(kind: u32, index: u32) -> i32 {
+        let mut payload;
+        let typ;
+        let expected;
+        match kind {
+            6 => {
+                typ = 94;
+                expected = 92;
+                payload = vec![0; 12];
+                payload[4..8].copy_from_slice(&index.to_ne_bytes());
+                payload[8..12].copy_from_slice(&1u32.to_ne_bytes());
+            }
+            7 | 8 => {
+                typ = 82;
+                expected = 80;
+                payload = vec![
+                    if kind == 7 {
+                        libc::AF_INET as u8
+                    } else {
+                        libc::AF_INET6 as u8
+                    },
+                    0,
+                    0,
+                    0,
+                ];
+                attr(&mut payload, 1, &index.to_ne_bytes());
+            }
+            9 => {
+                typ = 74;
+                expected = 72;
+                payload = vec![libc::AF_INET6 as u8, 0, 128, 0];
+                payload.extend_from_slice(&index.to_ne_bytes());
+                payload.extend_from_slice(&0u32.to_ne_bytes());
+                let mut dst = [0; 16];
+                dst[15] = 1;
+                attr(&mut payload, 1, &dst);
+            }
+            10 => {
+                typ = 22;
+                expected = 20;
+                payload = vec![libc::AF_INET6 as u8, 0, 0, 0];
+                payload.extend_from_slice(&index.to_ne_bytes());
+                let mut dst = [0; 16];
+                dst[15] = 1;
+                attr(&mut payload, 1, &dst);
+            }
+            11..=14 => {
+                typ = 26;
+                expected = 24;
+                let ipv6 = kind == 12 || kind == 14;
+                payload = vec![
+                    if ipv6 {
+                        libc::AF_INET6 as u8
+                    } else {
+                        libc::AF_INET as u8
+                    },
+                    if ipv6 { 128 } else { 32 },
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
+                let mut dst = if ipv6 {
+                    vec![0; 16]
+                } else {
+                    vec![127, 0, 0, 1]
+                };
+                if ipv6 {
+                    dst[15] = 1;
+                }
+                attr(&mut payload, 1, &dst);
+                attr(
+                    &mut payload,
+                    if kind <= 12 { 3 } else { 4 },
+                    &index.to_ne_bytes(),
+                );
+            }
+            15..=17 => {
+                typ = match kind {
+                    15 => 38,
+                    16 => 42,
+                    _ => 46,
+                };
+                expected = typ - 2;
+                payload = vec![0; 20];
+                payload[4..8].copy_from_slice(&index.to_ne_bytes());
+                let handle: u32 = if kind == 15 { 0xdead0000 } else { 0xdead0001 };
+                payload[8..12].copy_from_slice(&handle.to_ne_bytes());
+                if kind != 15 {
+                    payload[12..16].copy_from_slice(&0xdead0000u32.to_ne_bytes());
+                    payload[16..20].copy_from_slice(&0x12340000u32.to_ne_bytes());
+                }
+            }
+            _ => return libc::EINVAL,
+        }
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::NETLINK_ROUTE,
+            )
+        };
+        if fd < 0 {
+            return errno();
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let timeout = libc::timeval {
+            tv_sec: 1,
+            tv_usec: 0,
+        };
+        unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                (&timeout as *const libc::timeval).cast(),
+                std::mem::size_of_val(&timeout) as _,
+            );
+        }
+        let mut request = Vec::new();
+        request.extend_from_slice(&((16 + payload.len()) as u32).to_ne_bytes());
+        request.extend_from_slice(&(typ as u16).to_ne_bytes());
+        request.extend_from_slice(&(if kind >= 15 { 5u16 } else { 1u16 }).to_ne_bytes());
+        request.extend_from_slice(&8375u32.to_ne_bytes());
+        request.extend_from_slice(&0u32.to_ne_bytes());
+        request.extend_from_slice(&payload);
+        if unsafe { libc::send(fd.as_raw_fd(), request.as_ptr().cast(), request.len(), 0) } < 0 {
+            return errno();
+        }
+        let mut reply = [0u8; 8192];
+        let len = unsafe {
+            libc::recv(
+                fd.as_raw_fd(),
+                reply.as_mut_ptr().cast(),
+                reply.len(),
+                libc::MSG_TRUNC,
+            )
+        };
+        if len < 0 {
+            return errno();
+        }
+        if len as usize > reply.len() || len < 16 {
+            return libc::EPROTO;
+        }
+        let mut offset = 0;
+        while offset + 16 <= len as usize {
+            let n = u32::from_ne_bytes(reply[offset..offset + 4].try_into().unwrap()) as usize;
+            if n < 16 || offset + n > len as usize {
+                return libc::EPROTO;
+            }
+            let ty = u16::from_ne_bytes(reply[offset + 4..offset + 6].try_into().unwrap());
+            let seq = u32::from_ne_bytes(reply[offset + 8..offset + 12].try_into().unwrap());
+            if seq == 8375 {
+                if ty == 2 && n >= 20 {
+                    let error =
+                        i32::from_ne_bytes(reply[offset + 16..offset + 20].try_into().unwrap());
+                    return if error < 0 { -error } else { libc::EPROTO };
+                }
+                if ty == expected {
+                    let body = &reply[offset + 16..offset + n];
+                    let valid = match kind {
+                        6 => body.len() >= 12 && read_u32(body, 4) == Some(index),
+                        7 | 8 => {
+                            body.len() >= 4
+                                && attributes(&body[4..]).ok().is_some_and(|attrs| {
+                                    attrs
+                                        .iter()
+                                        .any(|(k, v)| *k == 1 && read_u32(v, 0) == Some(index))
+                                })
+                        }
+                        9 => body.len() >= 12 && read_u32(body, 4) == Some(index),
+                        10 => body.len() >= 8,
+                        11..=14 => body.len() >= 12,
+                        15..=17 => body.len() >= 20,
+                        _ => false,
+                    };
+                    return if valid { 0 } else { libc::EPROTO };
+                }
+            }
+            offset += (n + 3) & !3;
+        }
+        libc::EPROTO
+    }
+
+    fn check_point(kind: u32) -> CheckOutput {
+        let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
+        let control = point_probe(kind, lo);
+        let absent = point_probe(kind, ABSENT);
+        let usable = match kind {
+            6 => control == 0 && absent == libc::ENODEV,
+            7..=9 => control == 0 && absent == libc::EINVAL,
+            10 => control == 0 && absent == 0,
+            11..=14 => {
+                absent != 0 && absent != libc::EACCES && absent != libc::EPERM && control != absent
+            }
+            15 => control == libc::ENOENT && absent == libc::ENODEV,
+            16 | 17 => {
+                [libc::ENOENT, libc::EINVAL, libc::EOPNOTSUPP].contains(&control)
+                    && absent == libc::ENODEV
+            }
+            _ => false,
+        };
+        if lo == 0 || !usable {
+            return CheckOutput::network_blocked(format!(
+                "Control unavailable: lo={control}, absent={absent}"
+            ));
+        }
+        // GETADDR's absent-index result is success on some kernels. Verify that a
+        // visible non-loopback interface provides the expected distinct result.
+        if kind == 10
+            && !(1..=128).any(|i| {
+                let mut name = [0 as libc::c_char; libc::IF_NAMESIZE];
+                i != lo
+                    && !unsafe { libc::if_indextoname(i, name.as_mut_ptr()) }.is_null()
+                    && point_probe(kind, i) == libc::EADDRNOTAVAIL
+            })
+        {
+            return CheckOutput::network_blocked(
+                "No visible interface available for GETADDR control",
+            );
+        }
+        let mut hits = Vec::new();
+        let mut count = 0;
+        let mut unexpected = 0;
+        for index in 1..=128 {
+            let mut name = [0 as libc::c_char; libc::IF_NAMESIZE];
+            if !unsafe { libc::if_indextoname(index, name.as_mut_ptr()) }.is_null() {
+                continue;
+            }
+            count += 1;
+            let a = point_probe(kind, index);
+            let b = point_probe(kind, index);
+            let hit = match kind {
+                6..=9 => a == 0 && b == 0,
+                10 => a == libc::EADDRNOTAVAIL && b == a,
+                11..=14 => {
+                    a == b
+                        && a != absent
+                        && [0, libc::EINVAL, libc::ENETUNREACH, libc::EHOSTUNREACH].contains(&a)
+                }
+                15..=17 => a == b && [libc::ENOENT, libc::EINVAL, libc::EOPNOTSUPP].contains(&a),
+                _ => false,
+            };
+            if hit {
+                hits.push(index);
+            } else if a != absent || b != absent {
+                unexpected += 1;
+            }
+            if [libc::EAGAIN, libc::EPERM, libc::EACCES].contains(&a) {
+                break;
+            }
+        }
+        if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Unnamed indices confirmed twice: {hits:?}; checked={count}, ambiguous={unexpected}. Network state may have changed; these indices are not necessarily VPN interfaces."
+            ))
+        } else if unexpected > 0 {
+            CheckOutput::network_blocked(format!(
+                "Inconclusive: checked={count}, ambiguous={unexpected}"
+            ))
+        } else {
+            CheckOutput::pass(format!(
+                "No unnamed indices confirmed; checked={count}, controls passed"
+            ))
+        }
+    }
+
+    fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
+        Some(u32::from_ne_bytes(
+            data.get(offset..offset + 4)?.try_into().ok()?,
+        ))
+    }
+
+    fn attributes(mut data: &[u8]) -> Result<Vec<(u16, &[u8])>, i32> {
+        let mut out = Vec::new();
+        while !data.is_empty() {
+            if data.len() < 4 {
+                return Err(libc::EPROTO);
+            }
+            let len = u16::from_ne_bytes([data[0], data[1]]) as usize;
+            if len < 4 || len > data.len() || (len + 3) & !3 > data.len() {
+                return Err(libc::EPROTO);
+            }
+            let kind = u16::from_ne_bytes([data[2], data[3]]) & 0x3fff;
+            out.push((kind, &data[4..len]));
+            data = &data[(len + 3) & !3..];
+        }
+        Ok(out)
+    }
+
+    fn dump_request(typ: u16, payload: &[u8], expected: u16) -> Result<Vec<Vec<u8>>, i32> {
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::NETLINK_ROUTE,
+            )
+        };
+        if fd < 0 {
+            return Err(errno());
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let timeout = libc::timeval {
+            tv_sec: 2,
+            tv_usec: 0,
+        };
+        unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                (&timeout as *const libc::timeval).cast(),
+                std::mem::size_of_val(&timeout) as _,
+            );
+        }
+        let mut request = Vec::new();
+        request.extend_from_slice(&((16 + payload.len()) as u32).to_ne_bytes());
+        request.extend_from_slice(&typ.to_ne_bytes());
+        request.extend_from_slice(&0x301u16.to_ne_bytes());
+        request.extend_from_slice(&9371u32.to_ne_bytes());
+        request.extend_from_slice(&0u32.to_ne_bytes());
+        request.extend_from_slice(payload);
+        if unsafe { libc::send(fd.as_raw_fd(), request.as_ptr().cast(), request.len(), 0) } < 0 {
+            return Err(errno());
+        }
+        let mut records = Vec::new();
+        for _ in 0..64 {
+            let mut buf = [0u8; 32768];
+            let n = unsafe {
+                libc::recv(
+                    fd.as_raw_fd(),
+                    buf.as_mut_ptr().cast(),
+                    buf.len(),
+                    libc::MSG_TRUNC,
+                )
+            };
+            if n < 0 {
+                return Err(errno());
+            }
+            if n == 0 || n as usize > buf.len() {
+                return Err(libc::EMSGSIZE);
+            }
+            let mut offset = 0;
+            while offset < n as usize {
+                if offset + 16 > n as usize {
+                    return Err(libc::EPROTO);
+                }
+                let size = read_u32(&buf, offset).ok_or(libc::EPROTO)? as usize;
+                if size < 16 || offset + size > n as usize {
+                    return Err(libc::EPROTO);
+                }
+                let ty = u16::from_ne_bytes(buf[offset + 4..offset + 6].try_into().unwrap());
+                let flags = u16::from_ne_bytes(buf[offset + 6..offset + 8].try_into().unwrap());
+                if read_u32(&buf, offset + 8) == Some(9371) {
+                    let body = &buf[offset + 16..offset + size];
+                    if ty == 3 {
+                        if flags & 0x10 != 0 {
+                            return Err(libc::EINTR);
+                        }
+                        if body.len() >= 4 {
+                            let error = i32::from_ne_bytes(body[..4].try_into().unwrap());
+                            if error < 0 {
+                                return Err(-error);
+                            }
+                        }
+                        return Ok(records);
+                    }
+                    if ty == 2 {
+                        let error = read_u32(body, 0).ok_or(libc::EPROTO)? as i32;
+                        return Err(if error < 0 { -error } else { libc::EPROTO });
+                    }
+                    if ty == expected {
+                        records.push(body.to_vec());
+                    }
+                }
+                offset += (size + 3) & !3;
+            }
+        }
+        Err(libc::ETIMEDOUT)
+    }
+
+    fn visible(index: u32) -> bool {
+        let mut name = [0 as libc::c_char; libc::IF_NAMESIZE];
+        !unsafe { libc::if_indextoname(index, name.as_mut_ptr()) }.is_null()
+    }
+
+    fn check_dump(kind: u32) -> CheckOutput {
+        let (typ, expected, payload) = match kind {
+            18 => (94, 92, vec![0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]),
+            19 | 20 => (
+                82,
+                80,
+                vec![
+                    if kind == 19 {
+                        libc::AF_INET as u8
+                    } else {
+                        libc::AF_INET6 as u8
+                    },
+                    0,
+                    0,
+                    0,
+                ],
+            ),
+            21 | 22 => (
+                if kind == 21 { 58 } else { 62 },
+                if kind == 21 { 58 } else { 62 },
+                vec![libc::AF_INET6 as u8, 0, 0, 0, 0, 0, 0, 0],
+            ),
+            23 => (
+                34,
+                32,
+                vec![libc::AF_INET as u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ),
+            _ => return CheckOutput::network_blocked("Unknown dump"),
+        };
+        let records = match dump_request(typ, &payload, expected) {
+            Ok(v) => v,
+            Err(e) => {
+                return CheckOutput::network_blocked(format!("Netlink dump incomplete: errno={e}"));
+            }
+        };
+        let mut indices = Vec::new();
+        for body in &records {
+            let index = match kind {
+                18 | 21 | 22 => read_u32(body, 4),
+                19 | 20 => match body.get(4..).and_then(|b| attributes(b).ok()) {
+                    Some(attrs) => attrs
+                        .iter()
+                        .find_map(|(k, v)| if *k == 1 { read_u32(v, 0) } else { None }),
+                    None => return CheckOutput::network_blocked("Malformed netconf reply"),
+                },
+                23 => {
+                    if body.len() < 12 {
+                        return CheckOutput::network_blocked("Malformed rule reply");
+                    }
+                    let attrs = match attributes(&body[12..]) {
+                        Ok(a) => a,
+                        Err(_) => return CheckOutput::network_blocked("Malformed rule attributes"),
+                    };
+                    let has_mark = attrs.iter().any(|(k, v)| *k == 10 && v.len() >= 4);
+                    let table = attrs
+                        .iter()
+                        .find_map(|(k, v)| if *k == 15 { read_u32(v, 0) } else { None })
+                        .unwrap_or(body[4] as u32);
+                    if body[7] == 1 && has_mark && (1001..=1512).contains(&table) {
+                        Some(table - 1000)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some(i) = index {
+                if i > 0 && i < i32::MAX as u32 {
+                    indices.push(i);
+                }
+            }
+        }
+        if kind == 23 {
+            let calibrated = indices.iter().filter(|&&i| visible(i)).count();
+            if calibrated == 0 {
+                return CheckOutput::network_blocked(
+                    "No visible fwmark table confirms the Android table=1000+ifindex convention",
+                );
+            }
+            let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
+            if lo == 0 || point_probe(6, lo) != 0 || point_probe(6, ABSENT) != libc::ENODEV {
+                return CheckOutput::network_blocked(
+                    "RTM_GETSTATS controls unavailable for fwmark confirmation",
+                );
+            }
+            let mut hits = Vec::new();
+            let mut ambiguous = 0;
+            for i in indices.iter().copied().filter(|&i| !visible(i)) {
+                let a = point_probe(6, i);
+                let b = point_probe(6, i);
+                if a == 0 && b == 0 {
+                    hits.push(i);
+                } else if a != libc::ENODEV || b != libc::ENODEV {
+                    ambiguous += 1;
+                }
+            }
+            return if !hits.is_empty() {
+                CheckOutput::fail(format!(
+                    "Fwmark tables refer to unnamed indices confirmed by GETSTATS: {hits:?}; calibrated={calibrated}. Network state may have changed."
+                ))
+            } else if ambiguous > 0 {
+                CheckOutput::network_blocked(format!(
+                    "Fwmark confirmation incomplete: ambiguous={ambiguous}"
+                ))
+            } else {
+                CheckOutput::pass(format!(
+                    "No confirmed hidden fwmark tables; calibrated={calibrated}"
+                ))
+            };
+        }
+        if indices.is_empty() {
+            return CheckOutput::network_blocked("No indexed entries in netlink dump");
+        }
+        let hits: Vec<_> = indices.iter().copied().filter(|&i| !visible(i)).collect();
+        if hits.is_empty() {
+            CheckOutput::pass(format!(
+                "All {} indices resolve to visible interfaces",
+                indices.len()
+            ))
+        } else {
+            CheckOutput::fail(format!(
+                "Dump exposes unnamed indices: {hits:?}; entries={}. Network state may have changed; these indices are not necessarily VPN interfaces.",
+                indices.len()
+            ))
+        }
+    }
+
+    fn sticky_index(index: u32) -> i32 {
+        let fd = unsafe { libc::socket(libc::AF_INET6, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
+        if fd < 0 {
+            return errno();
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        // cmsghdr followed by in6_pktinfo; align the complete control message.
+        let header = std::mem::size_of::<libc::cmsghdr>();
+        let align = std::mem::size_of::<usize>();
+        let data_len = 20usize;
+        let mut words = vec![0usize; (header + data_len + align - 1) / align];
+        unsafe {
+            let c = words.as_mut_ptr().cast::<libc::cmsghdr>();
+            (*c).cmsg_len = (header + data_len) as _;
+            (*c).cmsg_level = libc::IPPROTO_IPV6;
+            (*c).cmsg_type = libc::IPV6_PKTINFO;
+            let data = words.as_mut_ptr().cast::<u8>().add(header);
+            std::ptr::copy_nonoverlapping(index.to_ne_bytes().as_ptr(), data.add(16), 4);
+        }
+        let r = unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::IPPROTO_IPV6,
+                6,
+                words.as_ptr().cast(),
+                (words.len() * align) as _,
+            )
+        };
+        if r == 0 { 0 } else { errno() }
+    }
+
+    fn linklocal_bind(index: u32) -> i32 {
+        let fd = unsafe { libc::socket(libc::AF_INET6, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
+        if fd < 0 {
+            return errno();
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+        addr.sin6_family = libc::AF_INET6 as _;
+        addr.sin6_scope_id = index;
+        addr.sin6_addr.s6_addr = [
+            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0xa9, 0x73, 0xef, 0x21, 0x9b, 0x40, 0x17, 0xc3,
+        ];
+        let r = unsafe {
+            libc::bind(
+                fd.as_raw_fd(),
+                (&addr as *const libc::sockaddr_in6).cast(),
+                std::mem::size_of_val(&addr) as _,
+            )
+        };
+        if r == 0 { 0 } else { errno() }
+    }
+
+    fn check_socket_comparison(kind: u32) -> CheckOutput {
+        let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
+        let pair = |i| -> (i32, i32) {
+            match kind {
+                25 => (sticky_index(i), 0),
+                26 => (socket_probe(5, i), linklocal_bind(i)),
+                27 => (socket_probe(1, i), socket_probe(4, i)),
+                _ => (libc::EINVAL, libc::EINVAL),
+            }
+        };
+        let control = pair(lo);
+        let absent = pair(ABSENT);
+        let valid = match kind {
+            25 => control.0 == 0 && absent.0 == libc::ENODEV,
+            26 => control == (0, libc::EADDRNOTAVAIL) && absent == (libc::ENODEV, libc::ENODEV),
+            27 => control == (0, 0) && absent == (libc::ENODEV, libc::ENODEV),
+            _ => false,
+        };
+        if lo == 0 || !valid {
+            return CheckOutput::network_blocked(format!(
+                "Control unavailable: lo={control:?}, absent={absent:?}"
+            ));
+        }
+        let mut hits = Vec::new();
+        let mut count = 0;
+        let mut ambiguous = 0;
+        for i in 1..=128 {
+            if visible(i) {
+                continue;
+            }
+            count += 1;
+            let a = pair(i);
+            let b = pair(i);
+            let hit = match kind {
+                25 => a.0 == 0 && b.0 == 0,
+                26 | 27 => a == (0, libc::ENODEV) && b == a,
+                _ => false,
+            };
+            let normal = match kind {
+                25 => a == absent && b == absent,
+                26 => (a == absent && b == absent) || (a == (0, libc::EADDRNOTAVAIL) && b == a),
+                27 => (a == absent && b == absent) || (a == (0, 0) && b == a),
+                _ => false,
+            };
+            if hit {
+                hits.push(i);
+            } else if !normal {
+                ambiguous += 1;
+            }
+        }
+        if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Unnamed indices showed the difference twice: {hits:?}; checked={count}, ambiguous={ambiguous}. Network state may have changed; these indices are not necessarily VPN interfaces."
+            ))
+        } else if ambiguous > 0 {
+            CheckOutput::network_blocked(format!(
+                "Inconclusive: checked={count}, ambiguous={ambiguous}"
+            ))
+        } else {
+            CheckOutput::pass(format!(
+                "No unnamed indices exposed; checked={count}, controls passed"
+            ))
+        }
+    }
+
+    fn alias_ioctl(fd: i32, name: &str, command: u32) -> (i32, i32) {
+        // ifreq has IFNAMSIZ bytes of name followed by a union. 40 bytes is
+        // the size of that structure on Android's 64-bit ABI.
+        let mut req = [0u64; 5];
+        let raw = unsafe { std::slice::from_raw_parts_mut(req.as_mut_ptr().cast::<u8>(), 40) };
+        let bytes = name.as_bytes();
+        if bytes.len() >= 16 {
+            return (libc::EINVAL, 0);
+        }
+        raw[..bytes.len()].copy_from_slice(bytes);
+        let r = unsafe { libc::ioctl(fd, command as _, req.as_mut_ptr()) };
+        if r < 0 {
+            (errno(), 0)
+        } else {
+            (0, i32::from_ne_bytes(raw[16..20].try_into().unwrap()))
+        }
+    }
+
+    fn check_alias(kind: u32) -> CheckOutput {
+        let command = match kind {
+            28 => 0x8933,
+            29 => 0x8921,
+            30 => 0x8913,
+            31 => 0x8942,
+            32 => 0x8927,
+            33 => 0x8915,
+            _ => return CheckOutput::network_blocked("Unknown ioctl"),
+        };
+        let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
+        if fd < 0 {
+            return CheckOutput::network_blocked(format!("socket errno={}", errno()));
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let q = |name: &str| alias_ioctl(fd.as_raw_fd(), name, command);
+        let lo = q("lo");
+        let alias = q("lo:0");
+        let absent = q("vh_absent0:0");
+        let valid = if kind == 33 {
+            lo.0 == 0 && alias.0 == libc::EADDRNOTAVAIL && absent.0 == libc::ENODEV
+        } else {
+            lo.0 == 0 && alias == lo && absent.0 == libc::ENODEV
+        };
+        if !valid {
+            return CheckOutput::network_blocked(format!(
+                "Control unavailable: lo={lo:?}, alias={alias:?}, absent={absent:?}"
+            ));
+        }
+        let mut hits = Vec::new();
+        let mut ambiguous = 0;
+        for name in ["tun0", "tun1", "tun2", "ppp0", "wg0"] {
+            let a = q(name);
+            let b = q(&format!("{name}:0"));
+            let c = q(name);
+            let d = q(&format!("{name}:0"));
+            let hit = if kind == 33 {
+                a.0 == libc::ENODEV
+                    && c.0 == libc::ENODEV
+                    && b.0 == libc::EADDRNOTAVAIL
+                    && d.0 == libc::EADDRNOTAVAIL
+            } else {
+                a.0 == libc::ENODEV && c.0 == libc::ENODEV && b.0 == 0 && b == d
+            };
+            if hit {
+                hits.push(name);
+            } else if a != c || b != d {
+                ambiguous += 1;
+            }
+        }
+        if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Alias ioctl exposed interface information: {hits:?}; ambiguous={ambiguous}. Network state may have changed."
+            ))
+        } else if ambiguous > 0 {
+            CheckOutput::network_blocked(format!("Inconclusive: {ambiguous} unstable replies"))
+        } else {
+            CheckOutput::pass("No alias ioctl discrepancy; controls passed")
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct RouteReply {
+        error: i32,
+        index: u32,
+        kind: u8,
+    }
+
+    fn route_queries(dst: &[u8], variant: u32) -> Result<Vec<RouteReply>, i32> {
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::NETLINK_ROUTE,
+            )
+        };
+        if fd < 0 {
+            return Err(errno());
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let timeout = libc::timeval {
+            tv_sec: 2,
+            tv_usec: 0,
+        };
+        unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                (&timeout as *const libc::timeval).cast(),
+                std::mem::size_of_val(&timeout) as _,
+            );
+        }
+        let count = if variant == 3 { 2 } else { 1 };
+        let mut packet = Vec::new();
+        for seq in 0..count {
+            let mut body = vec![
+                if dst.len() == 4 {
+                    libc::AF_INET as u8
+                } else {
+                    libc::AF_INET6 as u8
+                },
+                (dst.len() * 8) as u8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ];
+            attr(&mut body, 1, dst);
+            if variant == 1 {
+                attr(&mut body, 16, &0u32.to_ne_bytes());
+            }
+            if variant == 2 {
+                attr(&mut body, 1, dst);
+            }
+            packet.extend_from_slice(&((16 + body.len()) as u32).to_ne_bytes());
+            packet.extend_from_slice(&26u16.to_ne_bytes());
+            packet.extend_from_slice(&1u16.to_ne_bytes());
+            packet.extend_from_slice(&(9500u32 + seq).to_ne_bytes());
+            packet.extend_from_slice(&0u32.to_ne_bytes());
+            packet.extend_from_slice(&body);
+        }
+        if unsafe { libc::send(fd.as_raw_fd(), packet.as_ptr().cast(), packet.len(), 0) } < 0 {
+            return Err(errno());
+        }
+        let mut results = vec![None; count as usize];
+        for _ in 0..4 {
+            let mut buf = [0u8; 8192];
+            let len = unsafe {
+                libc::recv(
+                    fd.as_raw_fd(),
+                    buf.as_mut_ptr().cast(),
+                    buf.len(),
+                    libc::MSG_TRUNC,
+                )
+            };
+            if len < 0 {
+                return Err(errno());
+            }
+            if len == 0 || len as usize > buf.len() {
+                return Err(libc::EMSGSIZE);
+            }
+            let mut offset = 0;
+            while offset < len as usize {
+                if offset + 16 > len as usize {
+                    return Err(libc::EPROTO);
+                }
+                let size = read_u32(&buf, offset).ok_or(libc::EPROTO)? as usize;
+                if size < 16 || offset + size > len as usize {
+                    return Err(libc::EPROTO);
+                }
+                let typ = u16::from_ne_bytes(buf[offset + 4..offset + 6].try_into().unwrap());
+                let seq = read_u32(&buf, offset + 8).ok_or(libc::EPROTO)?;
+                let body = &buf[offset + 16..offset + size];
+                if seq >= 9500 && seq < 9500 + count {
+                    let reply = if typ == 2 {
+                        let error = read_u32(body, 0).ok_or(libc::EPROTO)? as i32;
+                        if error >= 0 {
+                            return Err(libc::EPROTO);
+                        }
+                        RouteReply {
+                            error: -error,
+                            index: 0,
+                            kind: 0,
+                        }
+                    } else if typ == 24 && body.len() >= 12 {
+                        let attrs = attributes(&body[12..])?;
+                        let index = attrs
+                            .iter()
+                            .find_map(|(k, v)| if *k == 4 { read_u32(v, 0) } else { None })
+                            .unwrap_or(0);
+                        RouteReply {
+                            error: 0,
+                            index,
+                            kind: body[7],
+                        }
+                    } else {
+                        return Err(libc::EPROTO);
+                    };
+                    results[(seq - 9500) as usize] = Some(reply);
+                }
+                offset += (size + 3) & !3;
+            }
+            if results.iter().all(Option::is_some) {
+                return Ok(results.into_iter().map(Option::unwrap).collect());
+            }
+        }
+        Err(libc::ETIMEDOUT)
+    }
+
+    fn check_route_variant(kind: u32) -> CheckOutput {
+        let variant = kind - 33;
+        let ipv6 = [
+            0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11,
+        ];
+        let mut addresses: Vec<&[u8]> = vec![&[8, 8, 8, 8], &[1, 1, 1, 1]];
+        if variant == 1 {
+            addresses.push(&ipv6);
+        }
+        let mut details = Vec::new();
+        let mut comparable = 0;
+        let mut differences = 0;
+        let mut errors = 0;
+        for dst in addresses {
+            match (route_queries(dst, 0), route_queries(dst, variant)) {
+                (Ok(base), Ok(candidate)) => {
+                    if base[0].error == 0 || candidate.iter().any(|r| r.error == 0) {
+                        comparable += 1;
+                    }
+                    if candidate.iter().any(|r| *r != base[0]) {
+                        differences += 1;
+                    }
+                    details.push(format!("{dst:?}: {:?} / {:?}", base[0], candidate));
+                }
+                _ => errors += 1,
+            }
+        }
+        let detail = format!(
+            "Local route queries; differences={differences}, comparable={comparable}, errors={errors}. {}. Routing policy and network changes may affect results.",
+            details.join("; ")
+        );
+        if differences > 0 {
+            CheckOutput::fail(detail)
+        } else if errors > 0 || comparable == 0 {
+            CheckOutput::network_blocked(detail)
+        } else {
+            CheckOutput::pass(detail)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn netlink_attributes_include_header_and_padding() {
+            let mut bytes = Vec::new();
+            attr(&mut bytes, 7, &[1, 2, 3]);
+            assert_eq!(u16::from_ne_bytes(bytes[0..2].try_into().unwrap()), 7);
+            assert_eq!(u16::from_ne_bytes(bytes[2..4].try_into().unwrap()), 7);
+            assert_eq!(&bytes[4..], &[1, 2, 3, 0]);
+        }
+
+        #[test]
+        fn attributes_reject_truncated_records() {
+            assert!(attributes(&[8, 0, 1, 0, 42]).is_err());
+            assert!(attributes(&[0, 0, 1, 0]).is_err());
+            let mut bytes = Vec::new();
+            attr(&mut bytes, 1, &42u32.to_ne_bytes());
+            let parsed = attributes(&bytes).unwrap();
+            assert_eq!(parsed[0].0, 1);
+            assert_eq!(read_u32(parsed[0].1, 0), Some(42));
+        }
+
+        #[test]
+        fn unknown_probe_is_inconclusive() {
+            assert_eq!(check(999).status, crate::CheckStatus::NetworkBlocked);
+        }
+    }
+}
+
+/// Run one local interface-index probe from VPN Table Probe.
+#[uniffi::export]
+pub fn check_session_socket(kind: u32) -> CheckOutput {
+    session_findings::check(kind)
+}
+
 #[allow(clippy::type_complexity)]
 pub fn run_all_checks_cli() {
     let checks: &[(&str, fn() -> CheckOutput)] = &[

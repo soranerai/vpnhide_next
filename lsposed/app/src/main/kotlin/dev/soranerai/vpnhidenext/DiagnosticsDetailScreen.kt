@@ -79,7 +79,7 @@ fun DiagnosticsDetailScreen(
             is DiagnosticsCache.State.Running -> stateVal.results
             else -> null
         }
-    val networkBlocked = results?.native?.any { it.passed == null && !it.isRunning } == true
+    val networkBlocked = results?.native?.any { it.passed == null && !it.isRunning && !it.isSkipped } == true
     val hasFailed = results?.all?.any { !it.isSkipped && it.passed == false } == true
     val isChecking = remember(results) { results?.all?.any { it.isRunning } == true }
     val nativeByTier = groupNativeChecksByTier(context, results?.native.orEmpty())

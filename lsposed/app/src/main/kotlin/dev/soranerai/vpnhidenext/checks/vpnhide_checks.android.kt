@@ -1086,6 +1086,9 @@ internal object IntegrityCheckingUniffiLib : Library {
         if (uniffi_vpnhide_checks_checksum_func_check_proc_sys_net_conf() != 19536.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
+        if (uniffi_vpnhide_checks_checksum_func_check_session_socket() != 54154.toShort()) {
+            throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+        }
         if (uniffi_vpnhide_checks_checksum_func_check_qdisc_by_ifindex() != 3470.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
@@ -1214,6 +1217,9 @@ internal object IntegrityCheckingUniffiLib : Library {
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_checksum_func_check_proc_sys_net_conf(): Short
+
+    @JvmStatic
+    external fun uniffi_vpnhide_checks_checksum_func_check_session_socket(): Short
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_checksum_func_check_qdisc_by_ifindex(): Short
@@ -1354,6 +1360,9 @@ internal object UniffiLib : Library {
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_fn_func_check_proc_sys_net_conf(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
+
+    @JvmStatic
+    external fun uniffi_vpnhide_checks_fn_func_check_session_socket(kind: Int, uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_fn_func_check_qdisc_by_ifindex(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
@@ -2022,6 +2031,13 @@ public fun `checkProcSysNetConf`(): CheckOutput =
             UniffiLib.uniffi_vpnhide_checks_fn_func_check_proc_sys_net_conf(
                 uniffiRustCallStatus,
             )
+        },
+    )
+
+public fun checkSessionSocket(kind: Int): CheckOutput =
+    FfiConverterTypeCheckOutput.lift(
+        uniffiRustCall { status ->
+            UniffiLib.uniffi_vpnhide_checks_fn_func_check_session_socket(kind, status)
         },
     )
 

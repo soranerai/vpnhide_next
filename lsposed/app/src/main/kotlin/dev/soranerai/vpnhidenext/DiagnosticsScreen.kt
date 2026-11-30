@@ -46,6 +46,7 @@ import dev.soranerai.vpnhidenext.checks.checkProcNetUdp
 import dev.soranerai.vpnhidenext.checks.checkProcNetUdp6
 import dev.soranerai.vpnhidenext.checks.checkQdiscByIfindex
 import dev.soranerai.vpnhidenext.checks.checkRtmGetlinkTrimOracle
+import dev.soranerai.vpnhidenext.checks.checkSessionSocket
 import dev.soranerai.vpnhidenext.checks.checkTcpInfoMss
 import dev.soranerai.vpnhidenext.checks.checkTcpMss
 import dev.soranerai.vpnhidenext.checks.checkTimestampingHw
@@ -182,6 +183,41 @@ private val NATIVE_CHECK_TIER: Map<Int, NativeCheckTier> =
         R.string.check_qdisc_by_ifindex to NativeCheckTier.EXTREME,
         R.string.check_timestamping_hw to NativeCheckTier.EXTREME,
         R.string.check_rtm_getlink_trim_oracle to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv4_multicast to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_multicast to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv4_unicast to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_unicast to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_scope to NativeCheckTier.EXTREME,
+        R.string.check_session_stats_point to NativeCheckTier.EXTREME,
+        R.string.check_session_netconf4_point to NativeCheckTier.EXTREME,
+        R.string.check_session_netconf6_point to NativeCheckTier.EXTREME,
+        R.string.check_session_addrlabel_point to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_addr_point to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv4_route_iif to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_route_iif to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv4_route_oif to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_route_oif to NativeCheckTier.EXTREME,
+        R.string.check_session_qdisc_point to NativeCheckTier.EXTREME,
+        R.string.check_session_class_point to NativeCheckTier.EXTREME,
+        R.string.check_session_filter_point to NativeCheckTier.EXTREME,
+        R.string.check_session_stats_dump to NativeCheckTier.EXTREME,
+        R.string.check_session_netconf4_dump to NativeCheckTier.EXTREME,
+        R.string.check_session_netconf6_dump to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_multicast_dump to NativeCheckTier.EXTREME,
+        R.string.check_session_ipv6_anycast_dump to NativeCheckTier.EXTREME,
+        R.string.check_session_fwmark to NativeCheckTier.EXTREME,
+        R.string.check_session_pktoptions to NativeCheckTier.EXTREME,
+        R.string.check_session_bind_comparison to NativeCheckTier.EXTREME,
+        R.string.check_session_bind_index_comparison to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_index_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_mtu_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_flags_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_txqlen_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_type_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_ioctl_addr_alias to NativeCheckTier.EXTREME,
+        R.string.check_session_route_mark to NativeCheckTier.EXTREME,
+        R.string.check_session_route_duplicate to NativeCheckTier.EXTREME,
+        R.string.check_session_route_batch to NativeCheckTier.EXTREME,
     )
 
 /**
@@ -277,6 +313,41 @@ internal fun getPlaceholderResults(
             R.string.check_qdisc_by_ifindex,
             R.string.check_timestamping_hw,
             R.string.check_rtm_getlink_trim_oracle,
+            R.string.check_session_ipv4_multicast,
+            R.string.check_session_ipv6_multicast,
+            R.string.check_session_ipv4_unicast,
+            R.string.check_session_ipv6_unicast,
+            R.string.check_session_ipv6_scope,
+            R.string.check_session_stats_point,
+            R.string.check_session_netconf4_point,
+            R.string.check_session_netconf6_point,
+            R.string.check_session_addrlabel_point,
+            R.string.check_session_ipv6_addr_point,
+            R.string.check_session_ipv4_route_iif,
+            R.string.check_session_ipv6_route_iif,
+            R.string.check_session_ipv4_route_oif,
+            R.string.check_session_ipv6_route_oif,
+            R.string.check_session_qdisc_point,
+            R.string.check_session_class_point,
+            R.string.check_session_filter_point,
+            R.string.check_session_stats_dump,
+            R.string.check_session_netconf4_dump,
+            R.string.check_session_netconf6_dump,
+            R.string.check_session_ipv6_multicast_dump,
+            R.string.check_session_ipv6_anycast_dump,
+            R.string.check_session_fwmark,
+            R.string.check_session_pktoptions,
+            R.string.check_session_bind_comparison,
+            R.string.check_session_bind_index_comparison,
+            R.string.check_session_ioctl_index_alias,
+            R.string.check_session_ioctl_mtu_alias,
+            R.string.check_session_ioctl_flags_alias,
+            R.string.check_session_ioctl_txqlen_alias,
+            R.string.check_session_ioctl_type_alias,
+            R.string.check_session_ioctl_addr_alias,
+            R.string.check_session_route_mark,
+            R.string.check_session_route_duplicate,
+            R.string.check_session_route_batch,
         )
     val javaNames =
         listOf(
@@ -341,6 +412,16 @@ internal suspend fun runAllChecks(
                 }
             }
 
+        fun sessionProbe(resId: Int, kind: Int): suspend () -> CheckResult =
+            skipOrRunFn(resId) { name ->
+                val out = checkSessionSocket(kind)
+                when (out.status) {
+                    CheckStatus.PASS -> CheckResult(name, true, out.detail)
+                    CheckStatus.FAIL -> CheckResult(name, false, out.detail)
+                    CheckStatus.NETWORK_BLOCKED -> CheckResult(name, null, out.detail, isSkipped = true)
+                }
+            }
+
         val nativeDefs =
             listOf<suspend () -> CheckResult>(
                 skipOrRun(R.string.check_ioctl_flags) { checkIoctlSiocgifflags() },
@@ -375,6 +456,41 @@ internal suspend fun runAllChecks(
                 skipOrRun(R.string.check_qdisc_by_ifindex) { checkQdiscByIfindex() },
                 skipOrRun(R.string.check_timestamping_hw) { checkTimestampingHw() },
                 skipOrRun(R.string.check_rtm_getlink_trim_oracle) { checkRtmGetlinkTrimOracle() },
+                sessionProbe(R.string.check_session_ipv4_multicast, 0),
+                sessionProbe(R.string.check_session_ipv6_multicast, 1),
+                sessionProbe(R.string.check_session_ipv4_unicast, 2),
+                sessionProbe(R.string.check_session_ipv6_unicast, 3),
+                sessionProbe(R.string.check_session_ipv6_scope, 5),
+                sessionProbe(R.string.check_session_stats_point, 6),
+                sessionProbe(R.string.check_session_netconf4_point, 7),
+                sessionProbe(R.string.check_session_netconf6_point, 8),
+                sessionProbe(R.string.check_session_addrlabel_point, 9),
+                sessionProbe(R.string.check_session_ipv6_addr_point, 10),
+                sessionProbe(R.string.check_session_ipv4_route_iif, 11),
+                sessionProbe(R.string.check_session_ipv6_route_iif, 12),
+                sessionProbe(R.string.check_session_ipv4_route_oif, 13),
+                sessionProbe(R.string.check_session_ipv6_route_oif, 14),
+                sessionProbe(R.string.check_session_qdisc_point, 15),
+                sessionProbe(R.string.check_session_class_point, 16),
+                sessionProbe(R.string.check_session_filter_point, 17),
+                sessionProbe(R.string.check_session_stats_dump, 18),
+                sessionProbe(R.string.check_session_netconf4_dump, 19),
+                sessionProbe(R.string.check_session_netconf6_dump, 20),
+                sessionProbe(R.string.check_session_ipv6_multicast_dump, 21),
+                sessionProbe(R.string.check_session_ipv6_anycast_dump, 22),
+                sessionProbe(R.string.check_session_fwmark, 23),
+                sessionProbe(R.string.check_session_pktoptions, 25),
+                sessionProbe(R.string.check_session_bind_comparison, 26),
+                sessionProbe(R.string.check_session_bind_index_comparison, 27),
+                sessionProbe(R.string.check_session_ioctl_index_alias, 28),
+                sessionProbe(R.string.check_session_ioctl_mtu_alias, 29),
+                sessionProbe(R.string.check_session_ioctl_flags_alias, 30),
+                sessionProbe(R.string.check_session_ioctl_txqlen_alias, 31),
+                sessionProbe(R.string.check_session_ioctl_type_alias, 32),
+                sessionProbe(R.string.check_session_ioctl_addr_alias, 33),
+                sessionProbe(R.string.check_session_route_mark, 34),
+                sessionProbe(R.string.check_session_route_duplicate, 35),
+                sessionProbe(R.string.check_session_route_batch, 36),
             )
 
         val javaDefs =
