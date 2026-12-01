@@ -93,13 +93,77 @@ Protection levels can be toggled dynamically via the dashboard, configuring the 
 |---|---|---|
 | **Minimum (Min)** | Basic network isolation | Interface enumeration filtering (`ioctl`, netlink), port blocking, and hiding routes in `/proc/net/route`. |
 | **Average (Avg)** | Socket and network parameter isolation | All features of **Min** + `getsockopt`/`setsockopt` interception (MTU, MSS, `TCP_INFO`, `SO_BINDTODEVICE`, `SO_TIMESTAMPING` spoofing), preventing socket mark leakage (`SO_MARK`). |
-| **Maximum (Max)** | Comprehensive system isolation | All features of **Avg** + hiding files in `/proc/net/{dev,if_inet6,fib_trie}` and `/sys/class/net`, zeroing eBPF traffic statistics, UDP timing attack protection, IPv6 link-local bruteforce protection, and hiding VPN qdisc. |
+| **Maximum (Max)** | Comprehensive system isolation | All features of **Avg** + hiding entries in `/proc/net/{dev,if_inet6,fib_trie}` and optionally hiding `/sys/class/net` via SUSFS or NoMount, zeroing eBPF traffic statistics, UDP timing attack protection, IPv6 link-local bruteforce protection, and hiding VPN qdisc. |
+
+---
+
+### Detection Coverage
+
+Comparison with the [detailed VPN Hide coverage map](https://github.com/okhsunrog/vpnhide/blob/main/docs/detection-vectors.md) describes the intended coverage for selected apps. Next requires an active kernel backend and LSPosed; hook availability depends on the kernel and configuration.
+
+#### Native layer
+
+| Detection vector | SELinux | Next: kernel | Original: kmod / KPM | Original: Zygisk |
+| --- | :---: | :---: | :---: | :---: |
+| `ioctl(SIOCGIFFLAGS)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFNAME)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFMTU)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFCONF)`, including 32-bit compat | — | ✓ | 64-bit only¹ | ✓ |
+| Other `SIOCGIF*` | — | ✓ | ✓ | ✓ |
+| `getifaddrs()` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETLINK` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETADDR` IPv4 / IPv6 | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETROUTE` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETRULE` | — | ✓ | ✓ | ✓ |
+| `SO_BINDTODEVICE` / `SO_BINDTOIFINDEX` | — | ✓ | ✓ | libc |
+| `/proc/net/route` | denied | ✓ | ✓ | ✓ |
+| `/proc/net/ipv6_route` | denied | ✓ | ✓ | ✓ |
+| `/proc/net/if_inet6` | denied | Max | ✓ | ✓ |
+| `/proc/net/tcp`, `tcp6` | denied | ✓ | — | ✓ |
+| `/proc/net/udp`, `udp6` | denied | — | — | — |
+| `/proc/net/dev` | denied | Max | — | — |
+| `/proc/net/fib_trie` | denied | Max | — | — |
+| `/sys/class/net/tun0/` | denied | opt.² | opt. | opt. |
+| `NetworkInterface.getNetworkInterfaces()` | — | ✓ | ✓ | ✓ |
+| `/proc/net/route` via Java | denied | ✓ | ✓ | ✓ |
+| `TCP_INFO`, MSS, MTU, `SO_MARK` | — | Avg | — | — |
+| VPN interface qdisc | — | Max | — | — |
+| eBPF traffic statistics | — | Max | — | — |
+| `RTM_GETROUTE`: single IPv4 lookup | — | partial³ | — | — |
+| Netlink: requests by hidden interface index (`GETSTATS`, `GETNEIGH`, `GETADDRLABEL`, `GETQDISC`, `GETTCLASS`, `GETTFILTER`) | — | partial⁴ | — | — |
+| Netlink: strict dumps of addresses, multicast, anycast and bridge FDB by index | — | partial⁴ | — | — |
+| `getsockname()` on a connected socket | — | ✓ | — | — |
+| `getsockopt`: `IP_MTU`, `IPV6_MTU`, `TCP_MAXSEG`, `TCP_INFO` | — | Avg | — | — |
+| Loopback: `connect()` to hidden ports | — | ✓ | iptables | iptables |
+| Loopback: `bind()` to probe an occupied port | — | ✓⁵ | — | — |
+| `TrafficStats` / `NetworkStatsService` | — | Max | — | — |
+
+#### LSPosed and system framework
+
+| Detection vector | Next | Original |
+| --- | :---: | :---: |
+| `NetworkCapabilities` | ✓ | ✓ |
+| `NetworkInfo` | ✓ | ✓ |
+| `ConnectivityManager.getActiveNetwork()` | ✓ | ✓ |
+| `ConnectivityManager.getAllNetworks()` | ✓ | ✓ |
+| `LinkProperties`: interface name | ✓ | ✓ |
+| `LinkProperties`: VPN routes | ✓ | ✓ |
+| `ConnectivityDiagnostics` callbacks | ✓ | — |
+| `NetworkCallback` and `getNetworkForType()` | ✓ | ✓ |
+| `TrafficStats` / `NetworkStatsService` | ✓ | — |
+| Work profile detection through `UserManager` | ✓ | — |
+
+**✓** means filtering or spoofing is implemented; **Avg / Max** denotes the protection level; **?** means Next coverage is unconfirmed; **—** means coverage was not found or is not listed in the original map. In the SELinux column, **—** means no restriction is listed. `libc` can be bypassed by direct syscalls; `opt.` denotes optional filesystem hiding; `denied` means SELinux often restricts access, depending on the ROM.
+
+¹ The original map reports no 32-bit compat in kmod and unverified KPM coverage. ² Path hiding requires SUSFS or NoMount and the appropriate configuration. ³ Simple IPv4 destination lookups are routed through the physical interface; other request forms follow their normal path. ⁴ Only certain request formats and available hook points are handled. ⁵ Configured hidden ports are redirected to port 0 on bind.
+
+Recent backend changes added compat `SIOCGIFCONF`, single IPv4 route lookup redirection and handling of several indexed netlink requests. A dash in the original columns means the map does not list coverage; it does not prove the implementation lacks it.
 
 ---
 
 ### Diagnostics and Monitoring
 
-The application features a built-in diagnostic module performing **44 automated checks** (37 native-level and 7 Java-level checks) to verify hiding completeness against all known detection vectors.
+The application features a built-in diagnostic module performing **77 automated checks** (70 native-level and 7 Java-level checks) to assess hiding on the device.
 
 Intercept statistics are accumulated by the daemon in an in-memory ring buffer and can be queried in real time via the `vpnhide.stats.v1` abstract socket.
 

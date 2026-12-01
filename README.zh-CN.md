@@ -93,13 +93,77 @@ kmod 仅支持 GKI2。发布页列出了可用变体，覆盖 Android 12–17 �
 |---|---|---|
 | **最低（Min）** | 基础网络隔离 | 过滤接口枚举（`ioctl`、netlink）、阻止端口，并隐藏 `/proc/net/route` 中的路由。 |
 | **平均（Avg）** | 套接字和网络参数隔离 | 包含 **Min** 的全部功能；拦截 `getsockopt`/`setsockopt`，伪装 MTU、MSS、`TCP_INFO`、`SO_BINDTODEVICE` 和 `SO_TIMESTAMPING`，并防止套接字标记（`SO_MARK`）泄露。 |
-| **最高（Max）** | 全面的系统隔离 | 包含 **Avg** 的全部功能；隐藏 `/proc/net/{dev,if_inet6,fib_trie}` 和 `/sys/class/net` 中的文件，清零 eBPF 流量统计，防护 UDP 计时攻击和 IPv6 链路本地暴力探测，并隐藏 VPN qdisc。 |
+| **最高（Max）** | 全面的系统隔离 | 包含 **Avg** 的全部功能；隐藏 `/proc/net/{dev,if_inet6,fib_trie}` 中的条目，并可选通过 SUSFS 或 NoMount 隐藏 `/sys/class/net`，清零 eBPF 流量统计，防护 UDP 计时攻击和 IPv6 链路本地暴力探测，并隐藏 VPN qdisc。 |
+
+---
+
+### 检测覆盖范围
+
+下表与 [VPN Hide 详细覆盖图](https://github.com/okhsunrog/vpnhide/blob/main/docs/detection-vectors.md)比较，展示对选定应用的预期覆盖范围。Next 需要启用内核后端和 LSPosed；具体 Hook 是否可用取决于内核和配置。
+
+#### 原生层
+
+| 检测向量 | SELinux | Next：内核 | 原版： kmod / KPM | 原版： Zygisk |
+| --- | :---: | :---: | :---: | :---: |
+| `ioctl(SIOCGIFFLAGS)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFNAME)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFMTU)` | — | ✓ | ✓ | ✓ |
+| `ioctl(SIOCGIFCONF)`, 包括 32 位兼容模式 | — | ✓ | 仅 64 位¹ | ✓ |
+| 其他 `SIOCGIF*` | — | ✓ | ✓ | ✓ |
+| `getifaddrs()` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETLINK` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETADDR` IPv4 / IPv6 | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETROUTE` | — | ✓ | ✓ | ✓ |
+| Netlink `RTM_GETRULE` | — | ✓ | ✓ | ✓ |
+| `SO_BINDTODEVICE` / `SO_BINDTOIFINDEX` | — | ✓ | ✓ | libc |
+| `/proc/net/route` | 受限 | ✓ | ✓ | ✓ |
+| `/proc/net/ipv6_route` | 受限 | ✓ | ✓ | ✓ |
+| `/proc/net/if_inet6` | 受限 | Max | ✓ | ✓ |
+| `/proc/net/tcp`, `tcp6` | 受限 | ✓ | — | ✓ |
+| `/proc/net/udp`, `udp6` | 受限 | — | — | — |
+| `/proc/net/dev` | 受限 | Max | — | — |
+| `/proc/net/fib_trie` | 受限 | Max | — | — |
+| `/sys/class/net/tun0/` | 受限 | 可选² | 可选 | 可选 |
+| `NetworkInterface.getNetworkInterfaces()` | — | ✓ | ✓ | ✓ |
+| `/proc/net/route` 通过 Java | 受限 | ✓ | ✓ | ✓ |
+| `TCP_INFO`, MSS, MTU, `SO_MARK` | — | Avg | — | — |
+| VPN 接口 qdisc | — | Max | — | — |
+| eBPF 流量统计 | — | Max | — | — |
+| `RTM_GETROUTE`: 单次 IPv4 查询 | — | 部分³ | — | — |
+| Netlink：按隐藏接口索引查询 (`GETSTATS`, `GETNEIGH`, `GETADDRLABEL`, `GETQDISC`, `GETTCLASS`, `GETTFILTER`) | — | 部分⁴ | — | — |
+| Netlink：按索引严格转储地址、多播、任播和网桥 FDB | — | 部分⁴ | — | — |
+| `getsockname()` 用于已连接的套接字 | — | ✓ | — | — |
+| `getsockopt`: `IP_MTU`, `IPV6_MTU`, `TCP_MAXSEG`, `TCP_INFO` | — | Avg | — | — |
+| Loopback: `connect()` 连接隐藏端口 | — | ✓ | iptables | iptables |
+| Loopback: `bind()` 探测已占用端口 | — | ✓⁵ | — | — |
+| `TrafficStats` / `NetworkStatsService` | — | Max | — | — |
+
+#### LSPosed 与系统框架
+
+| 检测向量 | Next | 原版 |
+| --- | :---: | :---: |
+| `NetworkCapabilities` | ✓ | ✓ |
+| `NetworkInfo` | ✓ | ✓ |
+| `ConnectivityManager.getActiveNetwork()` | ✓ | ✓ |
+| `ConnectivityManager.getAllNetworks()` | ✓ | ✓ |
+| `LinkProperties`: 接口名称 | ✓ | ✓ |
+| `LinkProperties`: VPN 路由 | ✓ | ✓ |
+| `ConnectivityDiagnostics` callbacks | ✓ | — |
+| `NetworkCallback`与 `getNetworkForType()` | ✓ | ✓ |
+| `TrafficStats` / `NetworkStatsService` | ✓ | — |
+| 通过以下方式检测工作资料： `UserManager` | ✓ | — |
+
+**✓** 表示实现了过滤或伪装；**Avg / Max** 表示保护级别；**?** 表示 Next 的覆盖尚未确认；**—** 表示未发现覆盖或原版覆盖图未列出。在 SELinux 列中，**—** 表示未列出限制。`libc` 可通过直接系统调用绕过；`可选`表示可选的文件路径隐藏；`受限`表示 SELinux 通常限制访问，具体取决于 ROM。
+
+¹ 原版覆盖图注明 kmod 不支持 32 位兼容模式，KPM 的覆盖尚未确认。² 路径隐藏需要 SUSFS 或 NoMount 及相应配置。³ 简单的 IPv4 目标查询通过物理接口重新查询，其他请求按原路径处理。⁴ 仅处理特定请求格式和可用的 Hook 点。⁵ 对配置为隐藏的端口，bind 会重定向到端口 0。
+
+近期后端更新增加了兼容模式 `SIOCGIFCONF`、单次 IPv4 路由查询重定向和若干按索引的 netlink 请求处理。原版列中的破折号表示其覆盖图未列出该项，并不证明其实现中不存在对应机制。
 
 ---
 
 ### 诊断与监控
 
-应用内置诊断模块，执行 **44 项自动检查**（37 项原生层检查和 7 项 Java 层检查），用于验证所有已知检测向量的隐藏完整性。
+应用内置诊断模块，执行 **77 项自动检查**（70 项原生层检查和 7 项 Java 层检查），用于评估设备上的隐藏效果。
 
 拦截统计由守护进程累积到内存环形缓冲区，并可通过抽象套接字 `vpnhide.stats.v1` 实时查询。
 
