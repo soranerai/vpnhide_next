@@ -3446,6 +3446,12 @@ mod session_findings {
         if (34..=36).contains(&kind) {
             return check_route_variant(kind);
         }
+        if (37..=45).contains(&kind) {
+            return check_session2_index(kind);
+        }
+        if kind == 46 {
+            return check_session2_ethtool();
+        }
         if kind > 5 {
             return CheckOutput::network_blocked("Unknown probe");
         }
@@ -4395,6 +4401,459 @@ mod session_findings {
         }
     }
 
+    // Session 2 probes use the terminal netlink status as the oracle. An
+    // empty or incomplete dump is never treated as a successful response.
+    fn session2_query(kind: u32, index: u32) -> i32 {
+        let strict = (37..=40).contains(&kind) || kind == 44;
+        let dump = (37..=40).contains(&kind) || kind == 44;
+        let (typ, mut payload) = match kind {
+            37..=40 => {
+                let mut p = vec![
+                    if kind == 38 {
+                        libc::AF_INET as u8
+                    } else {
+                        libc::AF_INET6 as u8
+                    },
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
+                p[4..8].copy_from_slice(&index.to_ne_bytes());
+                (
+                    match kind {
+                        39 => 58,
+                        40 => 62,
+                        _ => 22,
+                    },
+                    p,
+                )
+            }
+            41 => {
+                let mut p = vec![0; 8];
+                p[0] = libc::AF_BRIDGE as u8;
+                p[4..8].copy_from_slice(&index.to_ne_bytes());
+                (86, p)
+            }
+            42 => {
+                let mut p = vec![0; 12];
+                p[4..8].copy_from_slice(&index.to_ne_bytes());
+                (94, p)
+            }
+            43..=45 => {
+                let mut p = vec![0; 12];
+                p[0] = if kind == 45 {
+                    libc::AF_INET as u8
+                } else {
+                    libc::AF_BRIDGE as u8
+                };
+                if kind != 44 {
+                    p[4..8].copy_from_slice(&index.to_ne_bytes());
+                }
+                (30, p)
+            }
+            _ => return libc::EINVAL,
+        };
+        if kind == 43 {
+            attr(&mut payload, 2, &[2, 0, 0, 0, 0, 1]);
+        }
+        if kind == 44 {
+            attr(&mut payload, 9, &index.to_ne_bytes());
+        }
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::NETLINK_ROUTE,
+            )
+        };
+        if fd < 0 {
+            return errno();
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let timeout = libc::timeval {
+            tv_sec: 1,
+            tv_usec: 0,
+        };
+        if unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                (&timeout as *const libc::timeval).cast(),
+                std::mem::size_of_val(&timeout) as _,
+            )
+        } != 0
+        {
+            return errno();
+        }
+        if strict {
+            let enabled: i32 = 1;
+            if unsafe {
+                libc::setsockopt(fd.as_raw_fd(), 270, 12, (&enabled as *const i32).cast(), 4)
+            } != 0
+            {
+                return errno();
+            }
+        }
+        let mut req = Vec::new();
+        req.extend_from_slice(&((16 + payload.len()) as u32).to_ne_bytes());
+        req.extend_from_slice(&(typ as u16).to_ne_bytes());
+        req.extend_from_slice(&(if dump { 0x301u16 } else { 1u16 }).to_ne_bytes());
+        req.extend_from_slice(&9387u32.to_ne_bytes());
+        req.extend_from_slice(&0u32.to_ne_bytes());
+        req.extend_from_slice(&payload);
+        if unsafe { libc::send(fd.as_raw_fd(), req.as_ptr().cast(), req.len(), 0) } < 0 {
+            return errno();
+        }
+        for _ in 0..64 {
+            let mut buf = [0u8; 16384];
+            let mut peer: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+            let mut iov = libc::iovec {
+                iov_base: buf.as_mut_ptr().cast(),
+                iov_len: buf.len(),
+            };
+            let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
+            msg.msg_name = (&mut peer as *mut libc::sockaddr_nl).cast();
+            msg.msg_namelen = std::mem::size_of_val(&peer) as _;
+            msg.msg_iov = &mut iov;
+            msg.msg_iovlen = 1;
+            let len = unsafe { libc::recvmsg(fd.as_raw_fd(), &mut msg, 0) };
+            if len < 0 {
+                return errno();
+            }
+            if len == 0 || msg.msg_flags & libc::MSG_TRUNC != 0 || peer.nl_pid != 0 {
+                return libc::EPROTO;
+            }
+            if let Some(result) = session2_terminal(&buf[..len as usize], dump, kind) {
+                return result;
+            }
+        }
+        libc::ETIMEDOUT
+    }
+
+    fn session2_terminal(buf: &[u8], dump: bool, kind: u32) -> Option<i32> {
+        let mut pos = 0;
+        while pos < buf.len() {
+            if pos + 16 > buf.len() {
+                return Some(libc::EPROTO);
+            }
+            let size = read_u32(&buf, pos).unwrap() as usize;
+            if size < 16 || pos + size > buf.len() {
+                return Some(libc::EPROTO);
+            }
+            let typ = u16::from_ne_bytes(buf[pos + 4..pos + 6].try_into().unwrap());
+            let flags = u16::from_ne_bytes(buf[pos + 6..pos + 8].try_into().unwrap());
+            if read_u32(&buf, pos + 8) == Some(9387) {
+                if flags & 0x10 != 0 {
+                    return Some(libc::EINTR);
+                }
+                let body = &buf[pos + 16..pos + size];
+                if typ == 3 {
+                    if body.len() < 4 {
+                        return Some(libc::EPROTO);
+                    }
+                    let error = i32::from_ne_bytes(body[..4].try_into().unwrap());
+                    return Some(if error <= 0 { -error } else { libc::EPROTO });
+                }
+                if typ == 2 {
+                    if body.len() < 20 {
+                        return Some(libc::EPROTO);
+                    }
+                    let error = i32::from_ne_bytes(body[..4].try_into().unwrap());
+                    if error < 0 {
+                        return Some(-error);
+                    }
+                    if error > 0 || !dump {
+                        return Some(libc::EPROTO);
+                    }
+                }
+                if kind == 43 && typ == 28 {
+                    return Some(0);
+                }
+            }
+            pos += (size + 3) & !3;
+            if pos > buf.len() {
+                return Some(libc::EPROTO);
+            }
+        }
+        None
+    }
+
+    fn check_session2_index(kind: u32) -> CheckOutput {
+        let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
+        let expected = if (37..=40).contains(&kind) || kind == 44 {
+            0
+        } else {
+            libc::EINVAL
+        };
+        let a = session2_query(kind, lo);
+        let b = session2_query(kind, lo);
+        let c = session2_query(kind, ABSENT);
+        let d = session2_query(kind, ABSENT);
+        if lo == 0 || a != expected || b != expected || c != libc::ENODEV || d != libc::ENODEV {
+            return CheckOutput::network_blocked(format!(
+                "Controls unavailable: lo={a}/{b} (expected {expected}), absent={c}/{d} (expected {})",
+                libc::ENODEV
+            ));
+        }
+        let mut hits = Vec::new();
+        let mut checked = 0;
+        let mut ambiguous = 0;
+        for i in 1..=128 {
+            if visible(i) {
+                continue;
+            }
+            checked += 1;
+            let x = session2_query(kind, i);
+            let y = session2_query(kind, i);
+            let found = x == y
+                && (x == expected
+                    || (kind == 43 && [0, libc::ENOENT, libc::EOPNOTSUPP].contains(&x)));
+            if found {
+                hits.push(i);
+            } else if x != libc::ENODEV || y != libc::ENODEV {
+                ambiguous += 1;
+            }
+            if [libc::EAGAIN, libc::EACCES, libc::EPERM].contains(&x) {
+                break;
+            }
+        }
+        if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Unnamed indices confirmed twice: {hits:?}; checked={checked}, ambiguous={ambiguous}. Network state may have changed; these indices do not establish VPN use."
+            ))
+        } else if ambiguous > 0 {
+            CheckOutput::network_blocked(format!(
+                "Inconclusive: checked={checked}, ambiguous={ambiguous}"
+            ))
+        } else {
+            CheckOutput::pass(format!(
+                "No unnamed indices confirmed; checked={checked}, controls passed"
+            ))
+        }
+    }
+
+    fn generic_exchange(
+        fd: i32,
+        typ: u16,
+        seq: u32,
+        payload: &[u8],
+        dump: bool,
+    ) -> Result<Vec<Vec<u8>>, i32> {
+        let mut req = Vec::new();
+        req.extend_from_slice(&((16 + payload.len()) as u32).to_ne_bytes());
+        req.extend_from_slice(&typ.to_ne_bytes());
+        req.extend_from_slice(&(if dump { 0x301u16 } else { 1u16 }).to_ne_bytes());
+        req.extend_from_slice(&seq.to_ne_bytes());
+        req.extend_from_slice(&0u32.to_ne_bytes());
+        req.extend_from_slice(payload);
+        if unsafe { libc::send(fd, req.as_ptr().cast(), req.len(), 0) } < 0 {
+            return Err(errno());
+        }
+        let mut result = Vec::new();
+        for _ in 0..64 {
+            let mut buf = [0u8; 32768];
+            let mut peer: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+            let mut iov = libc::iovec {
+                iov_base: buf.as_mut_ptr().cast(),
+                iov_len: buf.len(),
+            };
+            let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
+            msg.msg_name = (&mut peer as *mut libc::sockaddr_nl).cast();
+            msg.msg_namelen = std::mem::size_of_val(&peer) as _;
+            msg.msg_iov = &mut iov;
+            msg.msg_iovlen = 1;
+            let len = unsafe { libc::recvmsg(fd, &mut msg, 0) };
+            if len < 0 {
+                return Err(errno());
+            }
+            if len == 0 || msg.msg_flags & libc::MSG_TRUNC != 0 || peer.nl_pid != 0 {
+                return Err(libc::EPROTO);
+            }
+            let mut pos = 0;
+            while pos < len as usize {
+                if pos + 16 > len as usize {
+                    return Err(libc::EPROTO);
+                }
+                let size = read_u32(&buf, pos).unwrap() as usize;
+                if size < 16 || pos + size > len as usize {
+                    return Err(libc::EPROTO);
+                }
+                let received_type = u16::from_ne_bytes(buf[pos + 4..pos + 6].try_into().unwrap());
+                let flags = u16::from_ne_bytes(buf[pos + 6..pos + 8].try_into().unwrap());
+                if read_u32(&buf, pos + 8) == Some(seq) {
+                    if flags & 0x10 != 0 {
+                        return Err(libc::EINTR);
+                    }
+                    let body = &buf[pos + 16..pos + size];
+                    if received_type == 3 {
+                        if body.len() < 4 {
+                            return Err(libc::EPROTO);
+                        }
+                        let e = i32::from_ne_bytes(body[..4].try_into().unwrap());
+                        return if e == 0 {
+                            Ok(result)
+                        } else if e < 0 {
+                            Err(-e)
+                        } else {
+                            Err(libc::EPROTO)
+                        };
+                    }
+                    if received_type == 2 {
+                        if body.len() < 20 {
+                            return Err(libc::EPROTO);
+                        }
+                        let e = i32::from_ne_bytes(body[..4].try_into().unwrap());
+                        if e < 0 {
+                            return Err(-e);
+                        }
+                        if e > 0 || !dump {
+                            return Err(libc::EPROTO);
+                        }
+                    }
+                    if received_type == typ {
+                        result.push(body.to_vec());
+                        if !dump {
+                            return Ok(result);
+                        }
+                    }
+                }
+                pos += (size + 3) & !3;
+                if pos > len as usize {
+                    return Err(libc::EPROTO);
+                }
+            }
+        }
+        Err(libc::ETIMEDOUT)
+    }
+
+    fn ethtool_features() -> Result<Vec<(u32, String)>, i32> {
+        let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, 16) };
+        if fd < 0 {
+            return Err(errno());
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let timeout = libc::timeval {
+            tv_sec: 1,
+            tv_usec: 0,
+        };
+        if unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                (&timeout as *const libc::timeval).cast(),
+                std::mem::size_of_val(&timeout) as _,
+            )
+        } != 0
+        {
+            return Err(errno());
+        }
+        let mut request = vec![3, 1, 0, 0];
+        attr(&mut request, 2, b"ethtool\0");
+        let family_reply = generic_exchange(fd.as_raw_fd(), 16, 9401, &request, false)?;
+        let body = family_reply.first().ok_or(libc::EPROTO)?;
+        let family = attributes(body.get(4..).ok_or(libc::EPROTO)?)?
+            .iter()
+            .find_map(|(k, v)| {
+                if *k == 1 && v.len() >= 2 {
+                    Some(u16::from_ne_bytes([v[0], v[1]]))
+                } else {
+                    None
+                }
+            })
+            .ok_or(libc::EPROTO)?;
+        let records = generic_exchange(fd.as_raw_fd(), family, 9402, &[11, 1, 0, 0], true)?;
+        let mut observations = Vec::new();
+        for record in records {
+            if record.len() < 4 || record[0] != 11 {
+                return Err(libc::EPROTO);
+            }
+            for (kind, header) in attributes(&record[4..])? {
+                if kind != 1 {
+                    continue;
+                }
+                let fields = attributes(header)?;
+                let index = fields
+                    .iter()
+                    .find_map(|(k, v)| if *k == 1 { read_u32(v, 0) } else { None })
+                    .filter(|i| *i != 0)
+                    .ok_or(libc::EPROTO)?;
+                let name = fields
+                    .iter()
+                    .find_map(|(k, v)| if *k == 2 { Some(*v) } else { None })
+                    .ok_or(libc::EPROTO)?;
+                if name.len() < 2 || name.len() > libc::IF_NAMESIZE || name.last() != Some(&0) {
+                    return Err(libc::EPROTO);
+                }
+                let name = std::str::from_utf8(&name[..name.len() - 1])
+                    .map_err(|_| libc::EPROTO)?
+                    .to_owned();
+                if observations.len() >= 256 {
+                    return Err(libc::EOVERFLOW);
+                }
+                observations.push((index, name));
+            }
+        }
+        Ok(observations)
+    }
+
+    fn check_session2_ethtool() -> CheckOutput {
+        let (first, second) = match (ethtool_features(), ethtool_features()) {
+            (Ok(a), Ok(b)) => (a, b),
+            (a, b) => {
+                return CheckOutput::network_blocked(format!(
+                    "Ethtool dumps unavailable: first={:?}, second={:?}",
+                    a.err(),
+                    b.err()
+                ));
+            }
+        };
+        let mut hits = Vec::new();
+        let mut controls = 0;
+        let mut unstable = 0;
+        for (index, name) in &first {
+            if !second.contains(&(*index, name.clone())) {
+                unstable += 1;
+                continue;
+            }
+            let mut buf = [0 as libc::c_char; libc::IF_NAMESIZE];
+            if unsafe { libc::if_indextoname(*index, buf.as_mut_ptr()) }.is_null() {
+                hits.push(format!("{index} ({name})"));
+            } else if unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_bytes()
+                == name.as_bytes()
+            {
+                controls += 1;
+            }
+        }
+        if controls == 0 {
+            CheckOutput::network_blocked(format!(
+                "Ethtool visible-interface control unavailable; entries={}/{}",
+                first.len(),
+                second.len()
+            ))
+        } else if !hits.is_empty() {
+            CheckOutput::fail(format!(
+                "Ethtool twice exposed unnamed indices: {}; controls={controls}, unstable={unstable}. Network state may have changed; these indices do not establish VPN use.",
+                hits.join(", ")
+            ))
+        } else if unstable > 0 {
+            CheckOutput::network_blocked(format!(
+                "Ethtool dumps changed: unstable={unstable}, controls={controls}"
+            ))
+        } else {
+            CheckOutput::pass(format!(
+                "Ethtool exposed no unnamed indices; entries={}/{}, controls={controls}",
+                first.len(),
+                second.len()
+            ))
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -4417,6 +4876,47 @@ mod session_findings {
             let parsed = attributes(&bytes).unwrap();
             assert_eq!(parsed[0].0, 1);
             assert_eq!(read_u32(parsed[0].1, 0), Some(42));
+        }
+
+        #[test]
+        fn strict_dump_requires_a_valid_terminal_status() {
+            fn message(typ: u16, flags: u16, body: &[u8]) -> Vec<u8> {
+                let mut data = Vec::new();
+                data.extend_from_slice(&((16 + body.len()) as u32).to_ne_bytes());
+                data.extend_from_slice(&typ.to_ne_bytes());
+                data.extend_from_slice(&flags.to_ne_bytes());
+                data.extend_from_slice(&9387u32.to_ne_bytes());
+                data.extend_from_slice(&0u32.to_ne_bytes());
+                data.extend_from_slice(body);
+                data
+            }
+            assert_eq!(session2_terminal(&message(20, 2, &[0; 8]), true, 37), None);
+            assert_eq!(
+                session2_terminal(&message(3, 0, &0i32.to_ne_bytes()), true, 37),
+                Some(0)
+            );
+            assert_eq!(
+                session2_terminal(&message(3, 0, &(-libc::ENODEV).to_ne_bytes()), true, 37),
+                Some(libc::ENODEV)
+            );
+            assert_eq!(
+                session2_terminal(&message(3, 0, &[]), true, 37),
+                Some(libc::EPROTO)
+            );
+            assert_eq!(
+                session2_terminal(&message(3, 0x10, &0i32.to_ne_bytes()), true, 37),
+                Some(libc::EINTR)
+            );
+            assert_eq!(
+                session2_terminal(&message(2, 0, &[0; 4]), false, 42),
+                Some(libc::EPROTO)
+            );
+            let mut error = vec![0; 20];
+            error[..4].copy_from_slice(&(-libc::EACCES).to_ne_bytes());
+            assert_eq!(
+                session2_terminal(&message(2, 0, &error), false, 42),
+                Some(libc::EACCES)
+            );
         }
 
         #[test]

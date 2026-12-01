@@ -659,4 +659,14 @@
     <string name="check_session_route_mark">Маршрут с нейтральным mark</string>
     <string name="check_session_route_duplicate">Маршрут с повтором назначения</string>
     <string name="check_session_route_batch">Маршруты в одной netlink-датаграмме</string>
+    <string name="check_session2_ipv6_strict_addr">IPv6 RTM_GETADDR: строгий дамп по индексу</string>
+    <string name="check_session2_ipv4_strict_addr">IPv4 RTM_GETADDR: строгий дамп по индексу</string>
+    <string name="check_session2_ipv6_strict_multicast">IPv6 multicast: строгий дамп по индексу</string>
+    <string name="check_session2_ipv6_strict_anycast">IPv6 anycast: строгий дамп по индексу</string>
+    <string name="check_session2_mdb_point">RTM_GETMDB: запрос без записи</string>
+    <string name="check_session2_stats_empty_mask">RTM_GETSTATS: пустая маска фильтра</string>
+    <string name="check_session2_fdb_point">Bridge FDB: точечный запрос</string>
+    <string name="check_session2_fdb_master_dump">Bridge FDB: строгий дамп по индексу master</string>
+    <string name="check_session2_neighbour_point">RTM_GETNEIGH: запрос без адреса</string>
+    <string name="check_session2_ethtool_dump">Ethtool FEATURES: дамп интерфейсов</string>
 </resources>

@@ -745,4 +745,14 @@
     <string name="check_session_route_mark">Route lookup with neutral mark</string>
     <string name="check_session_route_duplicate">Route lookup with duplicate destination</string>
     <string name="check_session_route_batch">Route lookups in one netlink datagram</string>
+    <string name="check_session2_ipv6_strict_addr">IPv6 RTM_GETADDR: strict indexed dump</string>
+    <string name="check_session2_ipv4_strict_addr">IPv4 RTM_GETADDR: strict indexed dump</string>
+    <string name="check_session2_ipv6_strict_multicast">IPv6 multicast: strict indexed dump</string>
+    <string name="check_session2_ipv6_strict_anycast">IPv6 anycast: strict indexed dump</string>
+    <string name="check_session2_mdb_point">RTM_GETMDB: point query without entry</string>
+    <string name="check_session2_stats_empty_mask">RTM_GETSTATS: empty filter mask</string>
+    <string name="check_session2_fdb_point">Bridge FDB: point query</string>
+    <string name="check_session2_fdb_master_dump">Bridge FDB: strict master-filtered dump</string>
+    <string name="check_session2_neighbour_point">RTM_GETNEIGH: point query without address</string>
+    <string name="check_session2_ethtool_dump">Ethtool FEATURES: interface dump</string>
 </resources>

@@ -218,6 +218,16 @@ private val NATIVE_CHECK_TIER: Map<Int, NativeCheckTier> =
         R.string.check_session_route_mark to NativeCheckTier.EXTREME,
         R.string.check_session_route_duplicate to NativeCheckTier.EXTREME,
         R.string.check_session_route_batch to NativeCheckTier.EXTREME,
+        R.string.check_session2_ipv6_strict_addr to NativeCheckTier.EXTREME,
+        R.string.check_session2_ipv4_strict_addr to NativeCheckTier.EXTREME,
+        R.string.check_session2_ipv6_strict_multicast to NativeCheckTier.EXTREME,
+        R.string.check_session2_ipv6_strict_anycast to NativeCheckTier.EXTREME,
+        R.string.check_session2_mdb_point to NativeCheckTier.EXTREME,
+        R.string.check_session2_stats_empty_mask to NativeCheckTier.EXTREME,
+        R.string.check_session2_fdb_point to NativeCheckTier.EXTREME,
+        R.string.check_session2_fdb_master_dump to NativeCheckTier.EXTREME,
+        R.string.check_session2_neighbour_point to NativeCheckTier.EXTREME,
+        R.string.check_session2_ethtool_dump to NativeCheckTier.EXTREME,
     )
 
 /**
@@ -348,6 +358,16 @@ internal fun getPlaceholderResults(
             R.string.check_session_route_mark,
             R.string.check_session_route_duplicate,
             R.string.check_session_route_batch,
+            R.string.check_session2_ipv6_strict_addr,
+            R.string.check_session2_ipv4_strict_addr,
+            R.string.check_session2_ipv6_strict_multicast,
+            R.string.check_session2_ipv6_strict_anycast,
+            R.string.check_session2_mdb_point,
+            R.string.check_session2_stats_empty_mask,
+            R.string.check_session2_fdb_point,
+            R.string.check_session2_fdb_master_dump,
+            R.string.check_session2_neighbour_point,
+            R.string.check_session2_ethtool_dump,
         )
     val javaNames =
         listOf(
@@ -491,6 +511,16 @@ internal suspend fun runAllChecks(
                 sessionProbe(R.string.check_session_route_mark, 34),
                 sessionProbe(R.string.check_session_route_duplicate, 35),
                 sessionProbe(R.string.check_session_route_batch, 36),
+                sessionProbe(R.string.check_session2_ipv6_strict_addr, 37),
+                sessionProbe(R.string.check_session2_ipv4_strict_addr, 38),
+                sessionProbe(R.string.check_session2_ipv6_strict_multicast, 39),
+                sessionProbe(R.string.check_session2_ipv6_strict_anycast, 40),
+                sessionProbe(R.string.check_session2_mdb_point, 41),
+                sessionProbe(R.string.check_session2_stats_empty_mask, 42),
+                sessionProbe(R.string.check_session2_fdb_point, 43),
+                sessionProbe(R.string.check_session2_fdb_master_dump, 44),
+                sessionProbe(R.string.check_session2_neighbour_point, 45),
+                sessionProbe(R.string.check_session2_ethtool_dump, 46),
             )
 
         val javaDefs =
