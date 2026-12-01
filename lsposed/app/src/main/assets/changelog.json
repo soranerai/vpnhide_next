@@ -1,6 +1,87 @@
 {
   "history": [
     {
+      "version": "3.0.0",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            {
+              "en": "Added extreme diagnostics for strict interface-index dumps, bridge, neighbour, statistics, and ethtool probes.",
+              "ru": "Добавлены экстремальные проверки строгих дампов по индексу интерфейса, bridge, соседей, статистики и ethtool."
+            },
+            {
+              "en": "Added extreme socket and netlink interface-index diagnostics.",
+              "ru": "Добавлены экстремальные проверки индексов интерфейсов через сокеты и netlink."
+            }
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            {
+              "en": "kmod: add QEMU regression coverage for interface-index, ioctl, socket, routing, bridge and ethtool probes, with visible and missing interface controls and explicit skips for unsupported APIs. The eight Android GKI profiles from 5.10 through 6.18 completed the expanded suite without failures or kernel panics; module metadata is set to 3.0.0 (versionCode 30000).",
+              "ru": "kmod: добавлены QEMU-регрессии для проверок индексов интерфейсов, ioctl, сокетов, маршрутов, bridge и ethtool с контролями видимого и отсутствующего интерфейса и явными пропусками неподдерживаемых API. Расширенный набор прошёл на восьми Android GKI-профилях от 5.10 до 6.18 без ошибок и паник ядра; метаданные модуля обновлены до 3.0.0 (versionCode 30000)."
+            },
+            {
+              "en": "kpatch: run the shared interface-index regression suite in QEMU for both GKI and legacy kernels, with fwmark and IPv6 anycast fixtures, target/non-target controls and explicit unsupported-API skips. All eight GKI and four legacy profiles completed their supported checks without failures or kernel panics; the in-tree module metadata is set to 3.0.0 (versionCode 30000).",
+              "ru": "kpatch: общий набор регрессий по индексам интерфейсов запускается в QEMU для GKI и legacy-ядер с фикстурами fwmark и IPv6 anycast, контролями целевого и нецелевого UID и явными пропусками недоступных API. Все восемь GKI- и четыре legacy-профиля прошли поддерживаемые проверки без ошибок и паник ядра; метаданные встроенного модуля обновлены до 3.0.0 (versionCode 30000)."
+            },
+            {
+              "en": "kpatch: extend structural-injector tests for route, traffic-control, socket, statistics, netconf and strict-dump hooks, including repeated application and kernel-specific cleanup and locking paths. The QEMU runner can use cached Alpine packages to provide Python and networking tools without installing them over the guest network.",
+              "ru": "kpatch: расширены тесты структурного инъектора для маршрутов, traffic control, сокетов, статистики, netconf и строгих дампов, включая повторное применение и различия в освобождении ресурсов и блокировках ядра. QEMU-стенд умеет использовать кэш пакетов Alpine с Python и сетевыми утилитами без установки через сеть гостевой системы."
+            }
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Ignore receive MSS in the TCP_INFO VPN detection check.",
+              "ru": "Проверка VPN через TCP_INFO больше не учитывает MSS приёма."
+            },
+            {
+              "en": "kmod: prevent point and strict-dump interface-index probes from exposing hidden devices through RTM_GETADDR, RTM_GETADDRLABEL, RTM_GETNEIGH, RTM_GETMDB, bridge FDB lookups and traffic-control qdisc, class and filter queries. Filter ethtool generic-netlink device dumps and preserve the visible-interface and missing-index controls.",
+              "ru": "kmod: закрыты проверки скрытых индексов в точечных запросах и строгих дампах RTM_GETADDR, RTM_GETADDRLABEL, RTM_GETNEIGH, RTM_GETMDB, bridge FDB и запросах очередей, классов и фильтров traffic control. Фильтруются дампы устройств ethtool через generic netlink; для видимых и отсутствующих интерфейсов сохранены контрольные ответы."
+            },
+            {
+              "en": "kmod: hide VPN interfaces from RTM_GETSTATS and IPv4/IPv6 RTM_GETNETCONF, including dumps, point queries and requests with an empty statistics mask. Filter IPv6 multicast and anycast address dumps as well, and return the kernel-version-appropriate error for a hidden interface.",
+              "ru": "kmod: скрыты VPN-интерфейсы в RTM_GETSTATS и IPv4/IPv6 RTM_GETNETCONF, включая дампы, точечные запросы и запросы статистики с пустой маской. Также фильтруются дампы IPv6 multicast и anycast; для скрытого интерфейса возвращается ошибка, соответствующая версии ядра."
+            },
+            {
+              "en": "kmod: normalize ioctl interface aliases such as tun0:0, including address-query errors. Hide Android fwmark rules associated with a VPN interface and make IPv4 route responses consistent for a zero mark, duplicate destination attributes and multiple requests in one netlink datagram; point route lookups also check hidden input and output indices.",
+              "ru": "kmod: нормализуются имена ioctl с alias-суффиксом, например tun0:0, включая ошибки адресных запросов. Скрываются Android fwmark-правила, связанные с VPN-интерфейсом; ответы IPv4-маршрутизации согласованы для нулевого mark, повторного атрибута назначения и нескольких запросов в одной netlink-датаграмме. В точечных запросах проверяются входные и выходные индексы."
+            },
+            {
+              "en": "kmod: reject selection of hidden interfaces through IPv4/IPv6 multicast and unicast socket options and native IPv6 2292PKTOPTIONS/PKTINFO. Check IPv6 multicast bind scope before changing socket state, and cover older GKI kernels whose UDP IPv6 option handler bypasses the common entry point.",
+              "ru": "kmod: закрыт выбор скрытого интерфейса через IPv4/IPv6 multicast- и unicast-опции сокетов и нативные IPv6 2292PKTOPTIONS/PKTINFO. Область IPv6 multicast bind проверяется до изменения состояния сокета; добавлен перехват для старых GKI, где UDP-обработчик IPv6 обходит общую точку входа."
+            },
+            {
+              "en": "kpatch: bring built-in GKI 2.0 interface hiding in line with kmod for statistics, IPv4/IPv6 netconf, address and multicast/anycast dumps, strict index-filtered dumps, and point queries for address labels, neighbours, bridge MDB/FDB and traffic-control objects. Filter ethtool generic-netlink dumps at the device iteration point.",
+              "ru": "kpatch: встроенное сокрытие интерфейсов в GKI 2.0 синхронизировано с kmod для статистики, IPv4/IPv6 netconf, дампов адресов, multicast и anycast, строгих дампов с фильтром по индексу и точечных запросов меток адресов, соседей, bridge MDB/FDB и объектов traffic control. Дампы ethtool через generic netlink фильтруются при обходе устройств."
+            },
+            {
+              "en": "kpatch: check IPv4/IPv6 multicast and unicast interface selectors and IPv6 PKTOPTIONS after the kernel has copied their arguments, before socket state changes. Align ioctl aliases, IPv6 bind scope, Android fwmark rules and point route lookups with kmod; handle zero-mark, duplicate-destination and batched IPv4 route requests consistently.",
+              "ru": "kpatch: IPv4/IPv6 multicast- и unicast-опции выбора интерфейса и IPv6 PKTOPTIONS проверяются после копирования аргументов ядром и до изменения состояния сокета. С kmod согласованы ioctl с alias-суффиксом, область IPv6 bind, Android fwmark-правила и точечные запросы маршрутов; одинаково обрабатываются IPv4-запросы с нулевым mark, повторным назначением и несколько запросов в одной датаграмме."
+            },
+            {
+              "en": "kpatch: extend the same interface-hiding paths to legacy Linux 4.9, 4.14, 4.19 and Android 5.4 profiles where the underlying APIs exist. Adapt the structural injector to older function signatures, address-dump cleanup paths and socket locking; on kernels that accept nonexistent SO_BINDTOIFINDEX values, reject unknown and hidden indices consistently for targeted apps.",
+              "ru": "kpatch: те же пути сокрытия интерфейсов перенесены на legacy-профили Linux 4.9, 4.14, 4.19 и Android 5.4 там, где соответствующие API доступны. Структурный инъектор адаптирован к старым сигнатурам функций, выходам из дампов адресов и блокировкам сокетов; на ядрах, принимающих несуществующие значения SO_BINDTOIFINDEX, для целевых приложений одинаково отклоняются неизвестные и скрытые индексы."
+            }
+          ]
+        },
+        {
+          "type": "removed",
+          "items": [
+            {
+              "en": "Remove the UDP_SEGMENT probe from diagnostics",
+              "ru": "Удалена проверка UDP_SEGMENT из диагностики"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.5.9",
       "sections": [
         {

@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v3.0.0
+
+### Added
+- Added extreme diagnostics for strict interface-index dumps, bridge, neighbour, statistics, and ethtool probes.
+- Added extreme socket and netlink interface-index diagnostics.
+
+### Changed
+- kmod: add QEMU regression coverage for interface-index, ioctl, socket, routing, bridge and ethtool probes, with visible and missing interface controls and explicit skips for unsupported APIs. The eight Android GKI profiles from 5.10 through 6.18 completed the expanded suite without failures or kernel panics; module metadata is set to 3.0.0 (versionCode 30000).
+- kpatch: run the shared interface-index regression suite in QEMU for both GKI and legacy kernels, with fwmark and IPv6 anycast fixtures, target/non-target controls and explicit unsupported-API skips. All eight GKI and four legacy profiles completed their supported checks without failures or kernel panics; the in-tree module metadata is set to 3.0.0 (versionCode 30000).
+- kpatch: extend structural-injector tests for route, traffic-control, socket, statistics, netconf and strict-dump hooks, including repeated application and kernel-specific cleanup and locking paths. The QEMU runner can use cached Alpine packages to provide Python and networking tools without installing them over the guest network.
+
+### Fixed
+- Ignore receive MSS in the TCP_INFO VPN detection check.
+- kmod: prevent point and strict-dump interface-index probes from exposing hidden devices through RTM_GETADDR, RTM_GETADDRLABEL, RTM_GETNEIGH, RTM_GETMDB, bridge FDB lookups and traffic-control qdisc, class and filter queries. Filter ethtool generic-netlink device dumps and preserve the visible-interface and missing-index controls.
+- kmod: hide VPN interfaces from RTM_GETSTATS and IPv4/IPv6 RTM_GETNETCONF, including dumps, point queries and requests with an empty statistics mask. Filter IPv6 multicast and anycast address dumps as well, and return the kernel-version-appropriate error for a hidden interface.
+- kmod: normalize ioctl interface aliases such as tun0:0, including address-query errors. Hide Android fwmark rules associated with a VPN interface and make IPv4 route responses consistent for a zero mark, duplicate destination attributes and multiple requests in one netlink datagram; point route lookups also check hidden input and output indices.
+- kmod: reject selection of hidden interfaces through IPv4/IPv6 multicast and unicast socket options and native IPv6 2292PKTOPTIONS/PKTINFO. Check IPv6 multicast bind scope before changing socket state, and cover older GKI kernels whose UDP IPv6 option handler bypasses the common entry point.
+- kpatch: bring built-in GKI 2.0 interface hiding in line with kmod for statistics, IPv4/IPv6 netconf, address and multicast/anycast dumps, strict index-filtered dumps, and point queries for address labels, neighbours, bridge MDB/FDB and traffic-control objects. Filter ethtool generic-netlink dumps at the device iteration point.
+- kpatch: check IPv4/IPv6 multicast and unicast interface selectors and IPv6 PKTOPTIONS after the kernel has copied their arguments, before socket state changes. Align ioctl aliases, IPv6 bind scope, Android fwmark rules and point route lookups with kmod; handle zero-mark, duplicate-destination and batched IPv4 route requests consistently.
+- kpatch: extend the same interface-hiding paths to legacy Linux 4.9, 4.14, 4.19 and Android 5.4 profiles where the underlying APIs exist. Adapt the structural injector to older function signatures, address-dump cleanup paths and socket locking; on kernels that accept nonexistent SO_BINDTOIFINDEX values, reject unknown and hidden indices consistently for targeted apps.
+
+### Removed
+- Remove the UDP_SEGMENT probe from diagnostics
+
 ## v2.5.9
 
 ### Added
