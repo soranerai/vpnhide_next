@@ -3363,7 +3363,7 @@ pub fn check_rtm_getlink_trim_oracle() -> CheckOutput {
 }
 
 // Local interface-index probes adapted from VPN Table Probe.
-mod session_findings {
+mod interface_probes {
     use super::CheckOutput;
     use std::ffi::CString;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -3447,10 +3447,10 @@ mod session_findings {
             return check_route_variant(kind);
         }
         if (37..=45).contains(&kind) {
-            return check_session2_index(kind);
+            return check_index(kind);
         }
         if kind == 46 {
-            return check_session2_ethtool();
+            return check_ethtool();
         }
         if kind > 5 {
             return CheckOutput::network_blocked("Unknown probe");
@@ -4401,9 +4401,9 @@ mod session_findings {
         }
     }
 
-    // Session 2 probes use the terminal netlink status as the oracle. An
+    // These probes use the terminal netlink status as the oracle. An
     // empty or incomplete dump is never treated as a successful response.
-    fn session2_query(kind: u32, index: u32) -> i32 {
+    fn indexed_netlink_query(kind: u32, index: u32) -> i32 {
         let strict = (37..=40).contains(&kind) || kind == 44;
         let dump = (37..=40).contains(&kind) || kind == 44;
         let (typ, mut payload) = match kind {
@@ -4528,14 +4528,14 @@ mod session_findings {
             if len == 0 || msg.msg_flags & libc::MSG_TRUNC != 0 || peer.nl_pid != 0 {
                 return libc::EPROTO;
             }
-            if let Some(result) = session2_terminal(&buf[..len as usize], dump, kind) {
+            if let Some(result) = indexed_netlink_terminal(&buf[..len as usize], dump, kind) {
                 return result;
             }
         }
         libc::ETIMEDOUT
     }
 
-    fn session2_terminal(buf: &[u8], dump: bool, kind: u32) -> Option<i32> {
+    fn indexed_netlink_terminal(buf: &[u8], dump: bool, kind: u32) -> Option<i32> {
         let mut pos = 0;
         while pos < buf.len() {
             if pos + 16 > buf.len() {
@@ -4583,17 +4583,17 @@ mod session_findings {
         None
     }
 
-    fn check_session2_index(kind: u32) -> CheckOutput {
+    fn check_index(kind: u32) -> CheckOutput {
         let lo = unsafe { libc::if_nametoindex(CString::new("lo").unwrap().as_ptr()) };
         let expected = if (37..=40).contains(&kind) || kind == 44 {
             0
         } else {
             libc::EINVAL
         };
-        let a = session2_query(kind, lo);
-        let b = session2_query(kind, lo);
-        let c = session2_query(kind, ABSENT);
-        let d = session2_query(kind, ABSENT);
+        let a = indexed_netlink_query(kind, lo);
+        let b = indexed_netlink_query(kind, lo);
+        let c = indexed_netlink_query(kind, ABSENT);
+        let d = indexed_netlink_query(kind, ABSENT);
         if lo == 0 || a != expected || b != expected || c != libc::ENODEV || d != libc::ENODEV {
             return CheckOutput::network_blocked(format!(
                 "Controls unavailable: lo={a}/{b} (expected {expected}), absent={c}/{d} (expected {})",
@@ -4608,8 +4608,8 @@ mod session_findings {
                 continue;
             }
             checked += 1;
-            let x = session2_query(kind, i);
-            let y = session2_query(kind, i);
+            let x = indexed_netlink_query(kind, i);
+            let y = indexed_netlink_query(kind, i);
             let found = x == y
                 && (x == expected
                     || (kind == 43 && [0, libc::ENOENT, libc::EOPNOTSUPP].contains(&x)));
@@ -4802,7 +4802,7 @@ mod session_findings {
         Ok(observations)
     }
 
-    fn check_session2_ethtool() -> CheckOutput {
+    fn check_ethtool() -> CheckOutput {
         let (first, second) = match (ethtool_features(), ethtool_features()) {
             (Ok(a), Ok(b)) => (a, b),
             (a, b) => {
@@ -4890,31 +4890,34 @@ mod session_findings {
                 data.extend_from_slice(body);
                 data
             }
-            assert_eq!(session2_terminal(&message(20, 2, &[0; 8]), true, 37), None);
             assert_eq!(
-                session2_terminal(&message(3, 0, &0i32.to_ne_bytes()), true, 37),
+                indexed_netlink_terminal(&message(20, 2, &[0; 8]), true, 37),
+                None
+            );
+            assert_eq!(
+                indexed_netlink_terminal(&message(3, 0, &0i32.to_ne_bytes()), true, 37),
                 Some(0)
             );
             assert_eq!(
-                session2_terminal(&message(3, 0, &(-libc::ENODEV).to_ne_bytes()), true, 37),
+                indexed_netlink_terminal(&message(3, 0, &(-libc::ENODEV).to_ne_bytes()), true, 37),
                 Some(libc::ENODEV)
             );
             assert_eq!(
-                session2_terminal(&message(3, 0, &[]), true, 37),
+                indexed_netlink_terminal(&message(3, 0, &[]), true, 37),
                 Some(libc::EPROTO)
             );
             assert_eq!(
-                session2_terminal(&message(3, 0x10, &0i32.to_ne_bytes()), true, 37),
+                indexed_netlink_terminal(&message(3, 0x10, &0i32.to_ne_bytes()), true, 37),
                 Some(libc::EINTR)
             );
             assert_eq!(
-                session2_terminal(&message(2, 0, &[0; 4]), false, 42),
+                indexed_netlink_terminal(&message(2, 0, &[0; 4]), false, 42),
                 Some(libc::EPROTO)
             );
             let mut error = vec![0; 20];
             error[..4].copy_from_slice(&(-libc::EACCES).to_ne_bytes());
             assert_eq!(
-                session2_terminal(&message(2, 0, &error), false, 42),
+                indexed_netlink_terminal(&message(2, 0, &error), false, 42),
                 Some(libc::EACCES)
             );
         }
@@ -4928,8 +4931,8 @@ mod session_findings {
 
 /// Run one local interface-index probe from VPN Table Probe.
 #[uniffi::export]
-pub fn check_session_socket(kind: u32) -> CheckOutput {
-    session_findings::check(kind)
+pub fn check_interface_probe(kind: u32) -> CheckOutput {
+    interface_probes::check(kind)
 }
 
 #[allow(clippy::type_complexity)]

@@ -1086,7 +1086,7 @@ internal object IntegrityCheckingUniffiLib : Library {
         if (uniffi_vpnhide_checks_checksum_func_check_proc_sys_net_conf() != 19536.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
-        if (uniffi_vpnhide_checks_checksum_func_check_session_socket() != 54154.toShort()) {
+        if (uniffi_vpnhide_checks_checksum_func_check_interface_probe() != 4398.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
         if (uniffi_vpnhide_checks_checksum_func_check_qdisc_by_ifindex() != 3470.toShort()) {
@@ -1219,7 +1219,7 @@ internal object IntegrityCheckingUniffiLib : Library {
     external fun uniffi_vpnhide_checks_checksum_func_check_proc_sys_net_conf(): Short
 
     @JvmStatic
-    external fun uniffi_vpnhide_checks_checksum_func_check_session_socket(): Short
+    external fun uniffi_vpnhide_checks_checksum_func_check_interface_probe(): Short
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_checksum_func_check_qdisc_by_ifindex(): Short
@@ -1362,7 +1362,7 @@ internal object UniffiLib : Library {
     external fun uniffi_vpnhide_checks_fn_func_check_proc_sys_net_conf(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
 
     @JvmStatic
-    external fun uniffi_vpnhide_checks_fn_func_check_session_socket(kind: Int, uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
+    external fun uniffi_vpnhide_checks_fn_func_check_interface_probe(kind: Int, uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
 
     @JvmStatic
     external fun uniffi_vpnhide_checks_fn_func_check_qdisc_by_ifindex(uniffiCallStatus: UniffiRustCallStatus): RustBufferByValue
@@ -2034,10 +2034,10 @@ public fun `checkProcSysNetConf`(): CheckOutput =
         },
     )
 
-public fun checkSessionSocket(kind: Int): CheckOutput =
+public fun checkInterfaceProbe(kind: Int): CheckOutput =
     FfiConverterTypeCheckOutput.lift(
         uniffiRustCall { status ->
-            UniffiLib.uniffi_vpnhide_checks_fn_func_check_session_socket(kind, status)
+            UniffiLib.uniffi_vpnhide_checks_fn_func_check_interface_probe(kind, status)
         },
     )
 
