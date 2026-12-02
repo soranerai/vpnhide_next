@@ -2,7 +2,7 @@
   "version": "v3.0.1",
   "versionCode": 30001,
   "zipUrl": "https://github.com/soranerai/vpnhide_next/releases/download/v3.0.1/vpnhide-bridge.zip",
-  "sha256": "63f55e280a2d81eb2163bbfa31c4d6b0d3f663342376c43cee83ab5befc294e8",
+  "sha256": "1085627b94fcca6b0faeb3fb7031892af4bfc7f13e1160e7bba2492c668f52be",
   "kernelVersion": "v2.5.3",
   "kernelVersionCode": 20503,
   "kernelReleasesApi": "https://api.github.com/repos/soranerai/GKI_KernelSU_SUSFS/releases?per_page=100",
