@@ -1,3 +1,8 @@
+## v3.0.1
+
+### Fixed
+- Prevent repeated SUSFS path registrations from exhausting the rule limit and slowing down the system after prolonged VPN use. By https://github.com/reF1nd
+
 ## v3.0.0
 
 ### Added
@@ -36,14 +41,3 @@
 - Keep the backend-gate bypass available whenever checks have finished, including unclassified diagnostic failures, and route kpatch repairs without offering an unrelated kmod install.
 
 ## v2.5.7
-
-## v2.5.6
-
-### Added
-- Diagnostics now probe whether NAT-T keepalive offload can be admitted on Wi-Fi.
-
-### Changed
-- Native diagnostics now report more information
-
-### Security
-- Block NAT-T keepalive offload requests from protected apps before they can bypass VPN lockdown.

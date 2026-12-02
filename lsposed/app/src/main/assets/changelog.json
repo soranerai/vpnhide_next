@@ -1,6 +1,20 @@
 {
   "history": [
     {
+      "version": "3.0.1",
+      "sections": [
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Prevent repeated SUSFS path registrations from exhausting the rule limit and slowing down the system after prolonged VPN use. By https://github.com/reF1nd",
+              "ru": "Исправлены повторные регистрации путей SUSFS, из-за которых после длительной работы VPN исчерпывался лимит правил и замедлялась система. By https://github.com/reF1nd"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.0.0",
       "sections": [
         {
