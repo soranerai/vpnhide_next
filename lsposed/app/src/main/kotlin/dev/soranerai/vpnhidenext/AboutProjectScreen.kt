@@ -40,10 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.soranerai.vpnhidenext.ui.theme.TelBlue
-import dev.soranerai.vpnhidenext.ui.theme.TelCyan
-import dev.soranerai.vpnhidenext.ui.theme.TelGreen
-import dev.soranerai.vpnhidenext.ui.theme.TelOrange
 
 private const val FRONTEND_REPOSITORY_URL = "https://github.com/soranerai/vpnhide_next"
 private const val BACKEND_REPOSITORY_URL = "https://github.com/soranerai/vpnhide_next_private"
@@ -83,7 +79,7 @@ internal fun AboutProjectScreen(
             item {
                 ProjectInfoCard(
                     icon = Icons.Default.Share,
-                    tint = TelBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     title = stringResource(R.string.settings_about_project_frontend_title),
                     description = stringResource(R.string.settings_about_project_frontend_desc),
                     link = stringResource(R.string.settings_about_project_frontend_link),
@@ -93,7 +89,7 @@ internal fun AboutProjectScreen(
             item {
                 ProjectInfoCard(
                     icon = Icons.Default.Build,
-                    tint = TelOrange,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     title = stringResource(R.string.settings_about_project_backend_title),
                     description = stringResource(R.string.settings_about_project_backend_desc),
                     link = stringResource(R.string.settings_about_project_backend_link),
@@ -109,7 +105,7 @@ internal fun AboutProjectScreen(
             item {
                 ProjectInfoCard(
                     icon = Icons.Default.VpnKey,
-                    tint = TelCyan,
+                    tint = MaterialTheme.colorScheme.secondary,
                     title = stringResource(R.string.settings_about_project_telegram_title),
                     description = stringResource(R.string.settings_about_project_telegram),
                     link = stringResource(R.string.settings_about_project_open_link),
@@ -125,12 +121,12 @@ internal fun AboutProjectScreen(
 private fun ProjectIntroCard() {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = TelBlue.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, TelBlue.copy(alpha = 0.20f)),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
     ) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = TelBlue)
+                Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = "VPNHide Next",
@@ -191,12 +187,12 @@ private fun ProjectInfoCard(
 private fun CompatibilityCard() {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = TelGreen.copy(alpha = 0.09f),
-        border = BorderStroke(1.dp, TelGreen.copy(alpha = 0.18f)),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Info, contentDescription = null, tint = TelGreen)
+                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.settings_about_project_compatibility_title), fontWeight = FontWeight.SemiBold)
             }

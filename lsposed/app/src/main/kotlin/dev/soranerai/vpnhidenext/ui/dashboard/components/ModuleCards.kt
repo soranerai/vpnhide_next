@@ -78,7 +78,6 @@ fun ModuleCard(
     selfNeedsRestart: Boolean = false,
     onOpenDiagnosticsDetail: (() -> Unit)? = null,
 ) {
-    val darkTheme = isSystemInDarkTheme()
     when (state) {
         is ModuleState.NotInstalled -> {
             val containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -116,7 +115,7 @@ fun ModuleCard(
                 }
 
             val protectionText =
-                if (active) {
+                if (active && broken == null) {
                     when (nativeResult) {
                         is NativeResult.Checking -> {
                             val statusText = stringResource(R.string.dashboard_protection_checking)
@@ -180,7 +179,7 @@ fun ModuleCard(
 
             val subtitle = targetsText + protectionText
 
-            val isFail = broken != null || (active && nativeResult is NativeResult.Fail)
+            val isFail = broken != null || (active && (nativeResult is NativeResult.Fail || nativeResult is NativeResult.NoModule))
             val isPartial = active && nativeResult is NativeResult.Partial
             val isOk = active && nativeResult is NativeResult.Ok
             val isVpnOff = active && nativeResult is NativeResult.VpnOff
@@ -192,7 +191,6 @@ fun ModuleCard(
                     isOk = isOk,
                     isVpnOff = isVpnOff,
                     active = active,
-                    darkTheme = darkTheme,
                 )
             ModuleCardShell(
                 name = name,
@@ -201,7 +199,7 @@ fun ModuleCard(
                 dotColor = dotColor,
                 containerColor = containerColor,
                 contentColor = contentColor,
-                showLoading = active && nativeResult is NativeResult.Checking,
+                showLoading = active && broken == null && nativeResult is NativeResult.Checking,
                 isKmod = state.isKmodType,
                 onClick = onOpenDiagnosticsDetail,
             )
@@ -216,7 +214,6 @@ fun LsposedCard(
     selfNeedsRestart: Boolean,
     onOpenDiagnosticsDetail: (() -> Unit)? = null,
 ) {
-    val darkTheme = isSystemInDarkTheme()
     val moduleName = stringResource(R.string.dashboard_lsposed_module)
     val installedVersion = BuildConfig.VERSION_NAME
     when (state) {
@@ -241,7 +238,7 @@ fun LsposedCard(
                 name = moduleName,
                 version = installedVersion,
                 subtitle = stringResource(R.string.dashboard_installed_inactive),
-                dotColor = TelOrange,
+                dotColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 containerColor = containerColor,
                 contentColor = contentColor,
                 onClick = onOpenDiagnosticsDetail,
@@ -311,7 +308,7 @@ fun LsposedCard(
 
             val subtitle = targetsText + protectionText
 
-            val isFail = javaResult is JavaResult.Fail
+            val isFail = javaResult is JavaResult.Fail || javaResult is JavaResult.HooksInactive
             val isPartial = javaResult is JavaResult.Partial
             val isOk = javaResult is JavaResult.Ok
             val isVpnOff = javaResult is JavaResult.VpnOff
@@ -323,7 +320,6 @@ fun LsposedCard(
                     isOk = isOk,
                     isVpnOff = isVpnOff,
                     active = true,
-                    darkTheme = darkTheme,
                 )
             ModuleCardShell(
                 name = moduleName,
@@ -359,9 +355,7 @@ fun ModuleCardShell(
                 if (onClick != null) m.clickable(onClick = onClick) else m
             },
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp).fillMaxWidth(),
-        ) {
+        Column(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -375,66 +369,80 @@ fun ModuleCardShell(
                     maxLines = 1,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-
-                if (showLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(12.dp),
-                        strokeWidth = 2.dp,
-                        color = contentColor.copy(alpha = 0.6f),
-                    )
-                } else {
+                if (onClick != null) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                         contentDescription = null,
                         modifier = Modifier.size(17.dp),
-                        tint = dotColor,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-
-            Spacer(Modifier.height(6.dp))
-
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.7f),
-                maxLines = 4,
-                lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.2f,
-            )
-
+            val subtitleLines = subtitle.split("\n", limit = 2)
+            val statusLine = subtitleLines.getOrElse(1) { subtitleLines[0] }
+            val checkCounts = Regex("\\s\\(\\d+/\\d+\\)$").find(statusLine)
+            val primaryStatus = if (checkCounts != null) statusLine.substring(0, checkCounts.range.first) else statusLine
+            val secondaryStatus = subtitleLines.firstOrNull()?.takeIf { subtitleLines.size > 1 }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(9.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Box(Modifier.size(9.dp).background(dotColor, CircleShape))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = primaryStatus,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                )
+            }
+            if (checkCounts != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = checkCounts.value.trim(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (secondaryStatus != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = secondaryStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.2f,
+                )
+            }
             if (version != null || isKmod != null) {
                 Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (version != null) {
                         Text(
                             text = "v$version",
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = contentColor,
-                            modifier =
-                                Modifier
-                                    .background(
-                                        color = contentColor.copy(alpha = 0.1f),
-                                        shape = RoundedCornerShape(4.dp),
-                                    ).padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.background(contentColor.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
                     if (isKmod != null) {
-                        val modeText = if (isKmod) "kmod" else "built-in"
                         Text(
-                            text = modeText,
+                            text = if (isKmod) "kmod" else "built-in",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = contentColor,
-                            modifier =
-                                Modifier
-                                    .background(
-                                        color = contentColor.copy(alpha = 0.15f),
-                                        shape = RoundedCornerShape(4.dp),
-                                    ).padding(horizontal = 6.dp, vertical = 2.dp),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.background(contentColor.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
                 }
@@ -449,48 +457,20 @@ private fun getCardColors(
     isPartial: Boolean,
     isOk: Boolean,
     active: Boolean,
-    darkTheme: Boolean,
     isVpnOff: Boolean = false,
-): Triple<Color, Color, Color> =
-    when {
-        isFail -> {
-            Triple(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurface,
-                TelRed,
-            )
+): Triple<Color, Color, Color> {
+    val darkTheme = isSystemInDarkTheme()
+    val statusColor =
+        when {
+            isFail -> if (darkTheme) Color(0xFFFFB4AB) else Color(0xFFBA1A1A)
+            isPartial -> if (darkTheme) Color(0xFFFFC071) else Color(0xFF8A4F00)
+            isOk -> if (darkTheme) Color(0xFF81D59B) else Color(0xFF176D37)
+            isVpnOff || !active -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
-
-        isPartial -> {
-            if (darkTheme) {
-                Triple(Color(0xFF0D243A), Color(0xFF90CAF9), TelBlue)
-            } else {
-                Triple(Color(0xFFE3F2FD), Color(0xFF1565C0), TelBlue)
-            }
-        }
-
-        isOk -> {
-            if (darkTheme) {
-                Triple(Color(0xFF1E3E28), Color(0xFFA5D6A7), TelGreen)
-            } else {
-                Triple(Color(0xFFE8F5E9), Color(0xFF2E7D32), TelGreen)
-            }
-        }
-
-        isVpnOff -> {
-            Triple(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurface,
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-            )
-        }
-
-        else -> {
-            val dot = if (active) TelGreen else TelOrange
-            Triple(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurface,
-                dot,
-            )
-        }
-    }
+    return Triple(
+        MaterialTheme.colorScheme.surfaceContainerLow,
+        MaterialTheme.colorScheme.onSurface,
+        statusColor,
+    )
+}

@@ -38,10 +38,8 @@ import dev.soranerai.vpnhidenext.db.DbMassPortRule
 import dev.soranerai.vpnhidenext.db.DbPortRule
 import dev.soranerai.vpnhidenext.db.PolicyListMode
 import dev.soranerai.vpnhidenext.ui.theme.TelBlue
-import dev.soranerai.vpnhidenext.ui.theme.TelCyan
 import dev.soranerai.vpnhidenext.ui.theme.TelGreen
 import dev.soranerai.vpnhidenext.ui.theme.TelOrange
-import dev.soranerai.vpnhidenext.ui.theme.TelPink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -228,12 +226,12 @@ internal fun AppSettingsScreen(
                                     app = app,
                                     hooks = ALL_HOOKS.filter { app == null || !it.daemonControlled },
                                     isKernel = true,
-                                    accent = TelBlue,
+                                    accent = MaterialTheme.colorScheme.primary,
                                 )
                             }
 
                             1 -> {
-                                HookPage(app = app, hooks = ALL_JAVA_HOOKS, isKernel = false, accent = TelCyan)
+                                HookPage(app = app, hooks = ALL_JAVA_HOOKS, isKernel = false, accent = MaterialTheme.colorScheme.secondary)
                             }
 
                             else -> {
@@ -268,12 +266,12 @@ internal fun AppSettingsScreen(
                         // don't fit three-across without wrapping.
                         tabs =
                             if (allowlist) {
-                                listOf(PillTab(Icons.Filled.Dns, "P", accent = TelPink))
+                                listOf(PillTab(Icons.Filled.Dns, "P", accent = MaterialTheme.colorScheme.tertiary))
                             } else {
                                 listOf(
-                                    PillTab(Icons.Filled.Memory, "N", accent = TelBlue),
-                                    PillTab(Icons.Filled.Code, "F", accent = TelCyan),
-                                    PillTab(Icons.Filled.Dns, "P", accent = TelPink),
+                                    PillTab(Icons.Filled.Memory, "N", accent = MaterialTheme.colorScheme.primary),
+                                    PillTab(Icons.Filled.Code, "F", accent = MaterialTheme.colorScheme.secondary),
+                                    PillTab(Icons.Filled.Dns, "P", accent = MaterialTheme.colorScheme.tertiary),
                                 )
                             },
                         selectedIndex = pagerState.currentPage,
@@ -293,8 +291,8 @@ internal fun AppSettingsScreen(
                     ) {
                         FloatingActionButton(
                             onClick = { openAddRule() },
-                            containerColor = TelPink,
-                            contentColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.size(60.dp),
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
@@ -373,6 +371,7 @@ private fun HookMaskSection(
     var mask by remember { mutableStateOf<UInt?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var applying by remember { mutableStateOf(false) }
+    var useNoMount by remember { mutableStateOf(false) }
 
     val errorText =
         stringResource(
@@ -383,6 +382,7 @@ private fun HookMaskSection(
         val db = AppDatabase.getInstance(context)
         val config = db.globalConfigDao().getConfig() ?: DbGlobalConfig()
         val gMask = (if (isKernel) config.kernelHookMask else config.javaHookMask).toUInt()
+        useNoMount = config.useNoMountForFileHiding
         if (app == null) {
             globalMask = gMask
             hasOverride = true
@@ -497,6 +497,7 @@ private fun HookMaskSection(
         editable = editable,
         applying = applying,
         accent = accent,
+        useNoMount = isKernel && app == null && useNoMount,
         // Presets are per-app only — the global mask already has its own
         // Min/Standard/Max control (ProtectionLevelCard on the Dashboard),
         // so showing them again here too would be a redundant, confusing
@@ -513,9 +514,13 @@ private fun HookMaskEditor(
     editable: Boolean,
     applying: Boolean,
     accent: Color,
+    useNoMount: Boolean,
     showPresets: Boolean,
     onMaskChange: (UInt) -> Unit,
 ) {
+    val selectableHooks = hooks.filter { it.isEditableForFileHiding(useNoMount) }
+    val enableAllMask = bulkHookMask(effectiveMask, enable = true, preserveSusfs = useNoMount)
+    val disableAllMask = bulkHookMask(effectiveMask, enable = false, preserveSusfs = useNoMount)
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.08f)),
@@ -528,11 +533,10 @@ private fun HookMaskEditor(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "0x${effectiveMask.toString(16).uppercase()} ($effectiveMask)",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = FontFamily.Monospace,
+                    text = stringResource(R.string.hook_editor_enabled_count, enabledHookCount(selectableHooks, effectiveMask), selectableHooks.size),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = accent,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = applying,
@@ -543,6 +547,13 @@ private fun HookMaskEditor(
                 }
             }
 
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "0x${effectiveMask.toString(16).uppercase()} ($effectiveMask)",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(12.dp))
 
             // Only the kernel mask maps to the Мин/Сред/Макс tiers shown on
@@ -585,27 +596,23 @@ private fun HookMaskEditor(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = { onMaskChange(0xFFFFFFFFu) },
-                    enabled = editable && effectiveMask != 0xFFFFFFFFu,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                    onClick = { onMaskChange(enableAllMask) },
+                    enabled = editable && effectiveMask != enableAllMask,
+                    colors = ButtonDefaults.buttonColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Default.ToggleOn, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.hook_testing_btn_enable_all))
+                    Text(stringResource(R.string.hook_editor_enable_all), maxLines = 1, softWrap = false)
                 }
 
                 OutlinedButton(
-                    onClick = { onMaskChange(0x0000u) },
-                    enabled = editable && effectiveMask != 0x0000u,
+                    onClick = { onMaskChange(disableAllMask) },
+                    enabled = editable && effectiveMask != disableAllMask,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Default.ToggleOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.hook_testing_btn_disable_all))
+                    Text(stringResource(R.string.hook_editor_disable_all), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -615,13 +622,15 @@ private fun HookMaskEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (hook in hooks) {
-            val isEnabled = hook.allIndices.all { idx -> (effectiveMask and (1u shl idx)) != 0u }
+            val isEnabled = hook.isEnabledIn(effectiveMask)
+            val hookEditable = hook.isEditableForFileHiding(useNoMount)
+            var expanded by remember(hook.index) { mutableStateOf(false) }
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors =
                     CardDefaults.cardColors(
                         containerColor =
-                            if (isEnabled) {
+                            if (isEnabled && hookEditable) {
                                 accent.copy(alpha = 0.08f)
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -633,44 +642,55 @@ private fun HookMaskEditor(
                     modifier = Modifier.padding(16.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f).clickable { expanded = !expanded },
+                    ) {
+                        Text(
+                            text = stringResource(hook.nameRes),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(stringResource(R.string.hook_testing_idx_format, hook.index)) },
-                                colors =
-                                    SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = accent.copy(alpha = if (isEnabled) 0.15f else 0.06f),
-                                        labelColor = if (isEnabled) accent else accent.copy(alpha = 0.5f),
-                                    ),
-                                border = null,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
                             Text(
-                                text = stringResource(hook.nameRes),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color =
-                                    if (isEnabled) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                    },
+                                text = stringResource(R.string.hook_testing_idx_format, hook.index),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = stringResource(
+                                    if (expanded) R.string.hook_editor_collapse_details else R.string.hook_editor_expand_details,
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(hook.descriptionRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isEnabled) 0.8f else 0.4f),
-                        )
+                        if (!hookEditable) {
+                            Text(
+                                text = stringResource(R.string.hook_editor_susfs_nomount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        AnimatedVisibility(visible = expanded) {
+                            Text(
+                                text = stringResource(hook.descriptionRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
                     }
 
                     Spacer(Modifier.width(12.dp))
 
                     Switch(
                         checked = isEnabled,
-                        enabled = editable,
+                        enabled = editable && hookEditable,
                         onCheckedChange = { checked ->
                             var newMask = effectiveMask
                             for (idx in hook.allIndices) {
@@ -683,12 +703,6 @@ private fun HookMaskEditor(
                             }
                             onMaskChange(newMask)
                         },
-                        colors =
-                            SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = accent,
-                                checkedBorderColor = accent,
-                            ),
                     )
                 }
             }
@@ -761,7 +775,7 @@ private fun PortsTab(
                             },
                         ),
                     icon = if (listMode == PolicyListMode.ALLOWLIST) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    tint = TelPink,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
                 if (app != null && !app.portHiding) {
@@ -780,7 +794,7 @@ private fun PortsTab(
                                 Icons.Default.Dns,
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
-                                tint = TelPink.copy(alpha = 0.4f),
+                                tint = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f),
                             )
                             Spacer(Modifier.height(16.dp))
                             Text(
@@ -888,7 +902,28 @@ private fun PortRuleCard(
     onDelete: () -> Unit,
     onToggle: () -> Unit,
 ) {
-    val accent = if (isReadOnly) MaterialTheme.colorScheme.secondary else TelPink
+    val accent = if (isReadOnly) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+    var confirmDelete by remember(rule.id) { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.ports_delete_title)) },
+            text = { Text(stringResource(R.string.ports_delete_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) {
+                    Text(stringResource(R.string.ports_delete_action), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     ElevatedCard(
         onClick = if (isReadOnly) ({}) else onEdit,
         shape = RoundedCornerShape(12.dp),
@@ -898,7 +933,7 @@ private fun PortRuleCard(
                     if (isReadOnly) {
                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
                     } else {
-                        TelPink.copy(alpha = 0.08f)
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f)
                     },
             ),
     ) {
@@ -909,50 +944,49 @@ private fun PortRuleCard(
             SettingsRowIcon(icon = Icons.Default.Dns, tint = accent)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                if (rule.label.isNotEmpty()) {
-                    Text(
-                        text = rule.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                    )
-                }
+                val portLabel =
+                    if (rule.startPort == rule.endPort) {
+                        rule.startPort.toString()
+                    } else {
+                        "${rule.startPort}–${rule.endPort}"
+                    }
                 Text(
-                    text =
-                        if (rule.startPort == rule.endPort) {
-                            stringResource(R.string.port_rule_port_format, rule.startPort)
-                        } else {
-                            stringResource(R.string.port_rule_range_format, rule.startPort, rule.endPort)
-                        },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isReadOnly) MaterialTheme.colorScheme.secondary else androidx.compose.ui.graphics.Color.Unspecified,
+                    text = portLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 val protoLabel =
                     when (rule.protocol) {
                         PortProtocol.TCP -> "TCP"
                         PortProtocol.UDP -> "UDP"
-                        PortProtocol.BOTH -> stringResource(R.string.protocol_both)
+                        PortProtocol.BOTH -> "TCP + UDP"
                     }
                 Text(
-                    text = stringResource(R.string.port_rule_protocol_format, protoLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
+                    text = if (rule.label.isNotEmpty()) "$protoLabel · ${rule.label}" else protoLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!isReadOnly) {
+                    Text(
+                        text = stringResource(R.string.ports_tap_to_edit),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (!isReadOnly) {
                 Switch(
                     checked = rule.enabled,
                     onCheckedChange = { onToggle() },
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = accent,
-                            checkedBorderColor = accent,
-                        ),
                 )
                 Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                IconButton(onClick = { confirmDelete = true }) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = stringResource(R.string.ports_delete_action),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             } else {
                 Badge(
@@ -977,18 +1011,20 @@ private fun PortRuleScreen(
 ) {
     var label by remember { mutableStateOf(initialRule?.label ?: "") }
     var startPort by remember { mutableStateOf(initialRule?.startPort?.toString() ?: "") }
-    var endPort by remember { mutableStateOf(initialRule?.endPort?.toString() ?: "") }
+    var endPort by remember {
+        mutableStateOf(initialRule?.takeIf { it.endPort != it.startPort }?.endPort?.toString() ?: "")
+    }
     var protocol by remember { mutableStateOf(initialRule?.protocol ?: PortProtocol.BOTH) }
 
     val startValue = startPort.toIntOrNull()
-    val endValue = endPort.toIntOrNull()
+    val endValue = resolveEndPort(startValue, endPort)
     val rangeViolation = validatePortRange(startValue, endValue)
 
     val fieldColors =
         OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = TelPink,
-            focusedLabelColor = TelPink,
-            cursorColor = TelPink,
+            focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+            focusedLabelColor = MaterialTheme.colorScheme.tertiary,
+            cursorColor = MaterialTheme.colorScheme.tertiary,
         )
 
     val currentRule =
@@ -1052,6 +1088,7 @@ private fun PortRuleScreen(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1075,7 +1112,7 @@ private fun PortRuleScreen(
                             ),
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TelPink, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -1088,24 +1125,13 @@ private fun PortRuleScreen(
         Column(
             modifier =
                 Modifier
-                    .padding(top = innerPadding.calculateTopPadding())
+                    .padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding())
                     .fillMaxSize()
                     .padding(horizontal = 20.dp)
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(4.dp))
-
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text(stringResource(R.string.label_optional)) },
-                placeholder = { Text(stringResource(R.string.ports_label_placeholder)) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth(),
-            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -1141,7 +1167,7 @@ private fun PortRuleScreen(
                     value = endPort,
                     onValueChange = { endPort = it.filter { c -> c.isDigit() }.take(5) },
                     label = { Text(stringResource(R.string.port_end)) },
-                    placeholder = { Text(if (startPort.isEmpty()) "65535" else startPort) },
+                    placeholder = { Text(startPort.ifEmpty { "—" }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(12.dp),
                     colors = fieldColors,
@@ -1169,13 +1195,14 @@ private fun PortRuleScreen(
             }
 
             Text(
-                if (startValue != null && endValue != null && rangeViolation == RuleViolationType.NONE) {
-                    stringResource(R.string.ports_range_size_hint, endValue - startValue + 1)
-                } else {
-                    stringResource(R.string.ports_range_hint)
+                when {
+                    startValue == null || rangeViolation != RuleViolationType.NONE -> stringResource(R.string.ports_single_port_hint)
+                    startValue == endValue -> stringResource(R.string.ports_single_port_summary, startValue)
+                    endValue != null -> stringResource(R.string.ports_range_summary, startValue, endValue, endValue - startValue + 1)
+                    else -> stringResource(R.string.ports_single_port_hint)
                 },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1188,12 +1215,12 @@ private fun PortRuleScreen(
                     mapOf(
                         PortProtocol.TCP to "TCP",
                         PortProtocol.UDP to "UDP",
-                        PortProtocol.BOTH to stringResource(R.string.protocol_both),
+                        PortProtocol.BOTH to "TCP + UDP",
                     )
                 PillTabSelector(
                     tabs =
                         PortProtocol.values().map { p ->
-                            PillTab(icon = null, label = protocolLabels.getValue(p), accent = TelPink)
+                            PillTab(icon = null, label = protocolLabels.getValue(p), accent = MaterialTheme.colorScheme.tertiary)
                         },
                     selectedIndex = PortProtocol.values().indexOf(protocol),
                     onSelect = { index -> protocol = PortProtocol.values()[index] },
@@ -1201,6 +1228,17 @@ private fun PortRuleScreen(
                     height = 44.dp,
                 )
             }
+
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.label_optional)) },
+                placeholder = { Text(stringResource(R.string.ports_label_placeholder)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             if (violation.type != RuleViolationType.NONE) {
                 val msg =
@@ -1240,9 +1278,9 @@ private fun PortRuleScreen(
                     }
                 if (rulesToRemove.isNotEmpty()) {
                     InlineHintBanner(
-                        text = stringResource(R.string.ports_redundant_rules_removed_warning, rulesToRemove.size),
+                        text = stringResource(R.string.ports_redundant_rules_kept_warning, rulesToRemove.size),
                         icon = Icons.Filled.Info,
-                        tint = TelPink,
+                        tint = MaterialTheme.colorScheme.tertiary,
                     )
                 }
             }

@@ -567,7 +567,7 @@
 
     <!-- Kernel hook names and descriptions -->
     <string name="hook_name_dev_ioctl">网络接口（ioctl）</string>
-    <string name="hook_name_sock_ioctl">套接字列表（ioctl）</string>
+    <string name="hook_name_sock_ioctl">网络接口列表（ioctl）</string>
     <string name="hook_name_rtnl_fill_ifinfo">接口列表（Netlink）</string>
     <string name="hook_name_inet6_fill_ifaddr">IPv6 地址（Netlink）</string>
     <string name="hook_name_inet_fill_ifaddr">IPv4 地址（Netlink）</string>
@@ -674,4 +674,18 @@
     <string name="hook_symbol_udpv6_sendmsg_ll" translatable="false">udpv6_sendmsg</string>
     <string name="hook_symbol_fib_trie_seq_show" translatable="false">fib_trie_seq_show</string>
     <string name="hook_symbol_tc_fill_qdisc" translatable="false">tc_fill_qdisc</string>
+    <string name="hook_editor_enabled_count">已选择的 Hook：%1$d / %2$d</string>
+    <string name="hook_editor_enable_all">全部启用</string>
+    <string name="hook_editor_disable_all">全部禁用</string>
+    <string name="hook_editor_expand_details">显示 Hook 详情</string>
+    <string name="hook_editor_collapse_details">隐藏 Hook 详情</string>
+    <string name="hook_editor_susfs_nomount">已选择 NoMount；此 SUSFS 设置不生效。</string>
+    <string name="ports_delete_title">删除端口规则？</string>
+    <string name="ports_delete_message">此规则将从列表中删除。</string>
+    <string name="ports_delete_action">删除</string>
+    <string name="ports_tap_to_edit">点按以编辑</string>
+    <string name="ports_redundant_rules_kept_warning">此范围覆盖 %1$d 条现有规则，这些规则仍会保留。</string>
+    <string name="ports_single_port_hint">单个端口可将结束端口留空。有效端口：1–65535。</string>
+    <string name="ports_single_port_summary">单个端口：%1$d</string>
+    <string name="ports_range_summary">范围：%1$d–%2$d · %3$d 个端口</string>
 </resources>

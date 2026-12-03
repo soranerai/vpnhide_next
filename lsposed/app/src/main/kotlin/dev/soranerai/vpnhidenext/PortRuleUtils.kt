@@ -17,6 +17,10 @@ internal data class RuleViolation(
 internal const val MIN_PORT = 1
 internal const val MAX_PORT = 65535
 
+/** A blank end field represents a single port; explicit invalid input remains invalid. */
+internal fun resolveEndPort(startPort: Int?, endPort: String): Int? =
+    if (endPort.isBlank()) startPort else endPort.toIntOrNull()
+
 internal fun validatePortRange(
     startPort: Int?,
     endPort: Int?,

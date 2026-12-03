@@ -212,10 +212,7 @@ private fun SkeletonDashboard() {
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(modifier = Modifier.weight(1f)) { SkeletonModuleCard() }
             Box(modifier = Modifier.weight(1f)) { SkeletonModuleCard() }
         }
@@ -322,10 +319,7 @@ private fun DashboardContent(
                 else -> Pair(null, null)
             }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(modifier = Modifier.weight(1f)) {
                 LsposedCard(
                     state = s.lsposed,
@@ -552,11 +546,12 @@ private fun ProtectionLevelCard(
         val labelRes: Int,
     )
 
+    val accent = MaterialTheme.colorScheme.primary
     val levels =
         listOf(
-            LevelDef(ProtectionLevel.MIN, TelBlue, R.string.protection_level_min),
-            LevelDef(ProtectionLevel.AVG, TelGreen, R.string.protection_level_avg),
-            LevelDef(ProtectionLevel.MAX, TelOrange, R.string.protection_level_max),
+            LevelDef(ProtectionLevel.MIN, accent, R.string.protection_level_min),
+            LevelDef(ProtectionLevel.AVG, accent, R.string.protection_level_avg),
+            LevelDef(ProtectionLevel.MAX, accent, R.string.protection_level_max),
         )
     val levelIcons =
         listOf(
@@ -573,29 +568,11 @@ private fun ProtectionLevelCard(
             null -> -1
         }
 
-    val darkTheme = isSystemInDarkTheme()
-
     val indicatorColor by animateColorAsState(
-        targetValue =
-            when (activeLevel) {
-                ProtectionLevel.MIN -> TelBlue
-                ProtectionLevel.AVG -> TelGreen
-                ProtectionLevel.MAX -> TelOrange
-                null -> Color.Transparent
-            },
+        targetValue = if (activeLevel != null) accent else Color.Transparent,
         label = "protectionLevelColor",
     )
-
-    val cardContainerColor by animateColorAsState(
-        targetValue =
-            when (activeLevel) {
-                ProtectionLevel.MIN -> if (darkTheme) Color(0xFF0D1D30) else Color(0xFFDCEEFA)
-                ProtectionLevel.AVG -> if (darkTheme) Color(0xFF0E2016) else Color(0xFFDCF0E3)
-                ProtectionLevel.MAX -> if (darkTheme) Color(0xFF221800) else Color(0xFFFFF3DC)
-                null -> MaterialTheme.colorScheme.surface
-            },
-        label = "protectionCardBg",
-    )
+    val cardContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     ElevatedCard(
         shape = RoundedCornerShape(16.dp),
@@ -681,7 +658,7 @@ private fun ProtectionLevelCard(
                                 if (isActive) {
                                     def.color
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             Box(
                                 modifier =

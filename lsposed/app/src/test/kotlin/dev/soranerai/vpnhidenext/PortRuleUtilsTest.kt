@@ -26,6 +26,18 @@ class PortRuleUtilsTest {
     }
 
     @Test
+    fun `blank end field selects exactly the starting port`() {
+        assertEquals(443, resolveEndPort(443, ""))
+        assertEquals(65535, resolveEndPort(65535, ""))
+        assertEquals(null, resolveEndPort(null, ""))
+        assertEquals(8443, resolveEndPort(443, "8443"))
+        assertEquals(0, resolveEndPort(443, "0"))
+        assertEquals(RuleViolationType.INVALID_END, validatePortRange(443, resolveEndPort(443, "0")))
+        assertEquals(RuleViolationType.INVALID_END, validatePortRange(443, resolveEndPort(443, "99999")))
+        assertEquals(RuleViolationType.START_AFTER_END, validatePortRange(443, resolveEndPort(443, "80")))
+    }
+
+    @Test
     fun `start cannot be after end`() {
         assertEquals(RuleViolationType.START_AFTER_END, validatePortRange(443, 80))
         assertFalse(isValidPortRange(443, 80))
