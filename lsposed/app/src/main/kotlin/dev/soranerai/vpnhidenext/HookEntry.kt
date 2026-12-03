@@ -411,7 +411,7 @@ class HookEntry : XposedModule() {
         // Polling loop in background thread to handle early boot timing races
         Thread({
             var attempts = 0
-            while (attempts < 20) {
+            while (attempts < 120) {
                 val hasConnectivity = hookedServices.any { it.startsWith("connectivity@") }
                 val hasPackage = hookedServices.any { it.startsWith("package@") }
                 val hasUser = hookedServices.any { it.startsWith("user@") }
@@ -470,7 +470,10 @@ class HookEntry : XposedModule() {
         classLoader: ClassLoader,
     ) {
         val hookKey = "$name@${System.identityHashCode(classLoader)}"
-        if (hookedServices.contains(hookKey)) return
+        // Reserve before installing: lookups can re-enter getService while
+        // hooks are being installed, and a failed partial install must not be
+        // repeated on every subsequent framework service lookup.
+        if (!hookedServices.add(hookKey)) return
 
         try {
             when (name) {
@@ -491,7 +494,6 @@ class HookEntry : XposedModule() {
                     UserManagerHook.hookUserManagerService(classLoader)
                 }
             }
-            hookedServices.add(hookKey)
         } catch (t: Throwable) {
             HookLog.e("VpnHide: $name service hook failed: ${t::class.java.simpleName}: ${t.message}")
         }

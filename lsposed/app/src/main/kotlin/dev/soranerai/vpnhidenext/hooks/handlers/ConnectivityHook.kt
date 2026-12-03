@@ -35,6 +35,19 @@ object ConnectivityHook {
      */
     fun hookConnectivityService(csClass: Class<*>) {
 
+        // Install independent entry points before inspecting OEM callback classes.
+        // Some Mainline APEX classes refer to APIs absent from the host OS.
+        try {
+            installConnectivityServiceNetworkHooks(csClass)
+        } catch (t: Throwable) {
+            HookLog.e("VpnHide: failed to install ConnectivityService network hooks: ${t.message}")
+        }
+        try {
+            installNattKeepaliveGuard(csClass)
+        } catch (t: Throwable) {
+            HookLog.e("VpnHide: failed to install NAT-T keepalive guard: ${t.message}")
+        }
+
         try {
             XposedBridge.hookAllConstructors(
                 csClass,
@@ -160,14 +173,6 @@ object ConnectivityHook {
                 }
             }
         }
-
-        try {
-            installConnectivityServiceNetworkHooks(csClass)
-        } catch (t: Throwable) {
-            HookLog.e("VpnHide: failed to install ConnectivityService network hooks: ${t.message}")
-        }
-
-        installNattKeepaliveGuard(csClass)
 
         try {
             val getDefaultProxyMethod =
@@ -697,8 +702,20 @@ object ConnectivityHook {
     }
 
     private fun nestedMethods(clazz: Class<*>): Sequence<java.lang.reflect.Method> = sequence {
-        for (nested in clazz.declaredClasses) {
-            yieldAll(nested.declaredMethods.asSequence())
+        val classes = try {
+            clazz.declaredClasses
+        } catch (t: LinkageError) {
+            HookLog.e("VpnHide: cannot inspect nested classes of ${clazz.name}: ${t.message}")
+            return@sequence
+        }
+        for (nested in classes) {
+            val methods = try {
+                nested.declaredMethods
+            } catch (t: LinkageError) {
+                HookLog.e("VpnHide: cannot inspect methods of ${nested.name}: ${t.message}")
+                emptyArray()
+            }
+            yieldAll(methods.asSequence())
             yieldAll(nestedMethods(nested))
         }
     }
@@ -724,7 +741,13 @@ object ConnectivityHook {
     private fun methodsInHierarchy(clazz: Class<*>): Sequence<java.lang.reflect.Method> = sequence {
         var current: Class<*>? = clazz
         while (current != null && current != Any::class.java) {
-            yieldAll(current.declaredMethods.asSequence())
+            val methods = try {
+                current.declaredMethods
+            } catch (t: LinkageError) {
+                HookLog.e("VpnHide: cannot inspect methods of ${current.name}: ${t.message}")
+                emptyArray()
+            }
+            yieldAll(methods.asSequence())
             current = current.superclass
         }
     }
