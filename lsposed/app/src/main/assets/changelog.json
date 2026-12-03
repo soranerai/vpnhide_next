@@ -1,6 +1,86 @@
 {
   "history": [
     {
+      "version": "3.1.0",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            {
+              "en": "The eye logo opens during app startup on supported Android versions.",
+              "ru": "При запуске приложения глаз на логотипе открывается на поддерживаемых версиях Android."
+            }
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            {
+              "en": "Improve ConnectivityService hook installation diagnostics in Xposed framework logs.",
+              "ru": "Улучшена диагностика установки хуков ConnectivityService в журналах Xposed-фреймворка."
+            },
+            {
+              "en": "Improved app rows in hook statistics and made full package names available when expanded.",
+              "ru": "Улучшены строки приложений в статистике перехватов; полное имя пакета видно в раскрытой карточке."
+            },
+            {
+              "en": "Improved the themed app icon so it follows supported Android system colors.",
+              "ru": "Улучшена тематическая иконка приложения: она использует системные цвета на поддерживаемых устройствах."
+            },
+            {
+              "en": "Made hook settings easier to scan with enabled counts and expandable descriptions.",
+              "ru": "Настройки хуков стали компактнее: добавлены счётчик включённых хуков и раскрывающиеся описания."
+            },
+            {
+              "en": "Made port rules easier to read and added confirmation before deletion.",
+              "ru": "Карточки правил портов стали понятнее; перед удалением теперь запрашивается подтверждение."
+            },
+            {
+              "en": "Made protection status easier to read on the dashboard module cards.",
+              "ru": "На главном экране состояние защиты в карточках модулей стало заметнее и понятнее."
+            },
+            {
+              "en": "Show detailed observations and unavailable measurements across diagnostic checks.",
+              "ru": "Добавлены подробные результаты и указания о недоступных измерениях во всех проверках диагностики."
+            },
+            {
+              "en": "Simplified port rule editing: leave the end port blank for a single port.",
+              "ru": "Упрощён редактор правил портов: для одного порта конечный порт можно не заполнять."
+            },
+            {
+              "en": "The app now follows Android system colors on supported devices while keeping the AMOLED dark background.",
+              "ru": "Приложение использует системные цвета Android на поддерживаемых устройствах, сохраняя чёрный фон AMOLED-темы."
+            }
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Clarified selected hook counts and SUSFS behavior when NoMount is selected.",
+              "ru": "Уточнены счётчик выбранных хуков и поведение настройки SUSFS при выборе NoMount."
+            },
+            {
+              "en": "Corrected the port editor warning about covered rules, which are kept rather than removed.",
+              "ru": "Исправлено предупреждение редактора портов: перекрытые правила сохраняются, а не удаляются."
+            },
+            {
+              "en": "Improve Android 14 ConnectivityService hook setup when updated system components reference unavailable platform classes.",
+              "ru": "Исправлена установка хуков ConnectivityService на Android 14, когда обновлённые системные компоненты ссылаются на отсутствующие классы платформы."
+            },
+            {
+              "en": "Prevent system_server crashes (soft reboot) on Android 17 QPR2 and later while an IKEv2 platform VPN such as Google VPN is active: default network requests rewritten for target apps no longer carry link bandwidth or signal strength.",
+              "ru": "Исправлены падения system_server (мягкая перезагрузка) на Android 17 QPR2 и выше при активном платформенном IKEv2 VPN (например, Google VPN): запросы сети по умолчанию, переписанные для целевых приложений, больше не содержат значений пропускной способности канала и уровня сигнала."
+            },
+            {
+              "en": "Prevented dependencies in public KPatch headers from changing kernel KMI CRCs.",
+              "ru": "Исправлено изменение контрольных сумм KMI ядра из-за зависимостей в публичных заголовках KPatch."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.0.1",
       "sections": [
         {

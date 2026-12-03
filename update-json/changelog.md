@@ -1,3 +1,26 @@
+## v3.1.0
+
+### Added
+- The eye logo opens during app startup on supported Android versions.
+
+### Changed
+- Improve ConnectivityService hook installation diagnostics in Xposed framework logs.
+- Improved app rows in hook statistics and made full package names available when expanded.
+- Improved the themed app icon so it follows supported Android system colors.
+- Made hook settings easier to scan with enabled counts and expandable descriptions.
+- Made port rules easier to read and added confirmation before deletion.
+- Made protection status easier to read on the dashboard module cards.
+- Show detailed observations and unavailable measurements across diagnostic checks.
+- Simplified port rule editing: leave the end port blank for a single port.
+- The app now follows Android system colors on supported devices while keeping the AMOLED dark background.
+
+### Fixed
+- Clarified selected hook counts and SUSFS behavior when NoMount is selected.
+- Corrected the port editor warning about covered rules, which are kept rather than removed.
+- Improve Android 14 ConnectivityService hook setup when updated system components reference unavailable platform classes.
+- Prevent system_server crashes (soft reboot) on Android 17 QPR2 and later while an IKEv2 platform VPN such as Google VPN is active: default network requests rewritten for target apps no longer carry link bandwidth or signal strength.
+- Prevented dependencies in public KPatch headers from changing kernel KMI CRCs.
+
 ## v3.0.1
 
 ### Fixed
@@ -39,5 +62,3 @@
 
 ### Fixed
 - Keep the backend-gate bypass available whenever checks have finished, including unclassified diagnostic failures, and route kpatch repairs without offering an unrelated kmod install.
-
-## v2.5.7
