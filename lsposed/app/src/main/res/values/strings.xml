@@ -538,7 +538,7 @@
 
     <!-- Kernel Hook Names -->
     <string name="hook_name_dev_ioctl">Network interfaces (ioctl)</string>
-    <string name="hook_name_sock_ioctl">Socket list (ioctl)</string>
+    <string name="hook_name_sock_ioctl">Network interface list (ioctl)</string>
     <string name="hook_name_rtnl_fill_ifinfo">Interface list (Netlink)</string>
     <string name="hook_name_inet6_fill_ifaddr">IPv6 addresses (Netlink)</string>
     <string name="hook_name_inet_fill_ifaddr">IPv4 addresses (Netlink)</string>
@@ -755,4 +755,18 @@
     <string name="check_fdb_master_dump">Bridge FDB: strict master-filtered dump</string>
     <string name="check_neighbour_point">RTM_GETNEIGH: point query without address</string>
     <string name="check_ethtool_dump">Ethtool FEATURES: interface dump</string>
+    <string name="hook_editor_enabled_count">Hooks selected: %1$d / %2$d</string>
+    <string name="hook_editor_enable_all">Enable all</string>
+    <string name="hook_editor_disable_all">Disable all</string>
+    <string name="hook_editor_expand_details">Show hook details</string>
+    <string name="hook_editor_collapse_details">Hide hook details</string>
+    <string name="hook_editor_susfs_nomount">NoMount is selected; this SUSFS setting is not used.</string>
+    <string name="ports_delete_title">Delete port rule?</string>
+    <string name="ports_delete_message">This removes the rule from the list.</string>
+    <string name="ports_delete_action">Delete</string>
+    <string name="ports_tap_to_edit">Tap to edit</string>
+    <string name="ports_redundant_rules_kept_warning">This range covers %1$d existing rule(s), which will remain in the list.</string>
+    <string name="ports_single_port_hint">Leave end empty for a single port. Valid ports: 1–65535.</string>
+    <string name="ports_single_port_summary">Single port: %1$d</string>
+    <string name="ports_range_summary">Range: %1$d–%2$d · %3$d port(s)</string>
 </resources>

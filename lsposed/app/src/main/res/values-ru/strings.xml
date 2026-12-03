@@ -513,7 +513,7 @@
 
     <!-- Kernel Hook Names -->
     <string name="hook_name_dev_ioctl">Сетевые интерфейсы (ioctl)</string>
-    <string name="hook_name_sock_ioctl">Список сокетов (ioctl)</string>
+    <string name="hook_name_sock_ioctl">Список сетевых интерфейсов (ioctl)</string>
     <string name="hook_name_rtnl_fill_ifinfo">Список интерфейсов (Netlink)</string>
     <string name="hook_name_inet6_fill_ifaddr">Адреса IPv6 (Netlink)</string>
     <string name="hook_name_inet_fill_ifaddr">Адреса IPv4 (Netlink)</string>
@@ -669,4 +669,18 @@
     <string name="check_fdb_master_dump">Bridge FDB: строгий дамп по индексу master</string>
     <string name="check_neighbour_point">RTM_GETNEIGH: запрос без адреса</string>
     <string name="check_ethtool_dump">Ethtool FEATURES: дамп интерфейсов</string>
+    <string name="hook_editor_enabled_count">Выбрано хуков: %1$d / %2$d</string>
+    <string name="hook_editor_enable_all">Включить все</string>
+    <string name="hook_editor_disable_all">Выключить все</string>
+    <string name="hook_editor_expand_details">Показать описание хука</string>
+    <string name="hook_editor_collapse_details">Скрыть описание хука</string>
+    <string name="hook_editor_susfs_nomount">Выбран NoMount; эта настройка SUSFS не используется.</string>
+    <string name="ports_delete_title">Удалить правило портов?</string>
+    <string name="ports_delete_message">Правило будет удалено из списка.</string>
+    <string name="ports_delete_action">Удалить</string>
+    <string name="ports_tap_to_edit">Нажмите, чтобы изменить</string>
+    <string name="ports_redundant_rules_kept_warning">Диапазон включает существующие правила: %1$d. Они останутся в списке.</string>
+    <string name="ports_single_port_hint">Для одного порта оставьте конец пустым. Порты: 1–65535.</string>
+    <string name="ports_single_port_summary">Один порт: %1$d</string>
+    <string name="ports_range_summary">Диапазон: %1$d–%2$d · портов: %3$d</string>
 </resources>

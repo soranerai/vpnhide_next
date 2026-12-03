@@ -12,6 +12,18 @@ data class HookInfo(
         get() = indices ?: listOf(index)
 }
 
+internal fun HookInfo.isEnabledIn(mask: UInt): Boolean = allIndices.all { index -> (mask and (1u shl index)) != 0u }
+
+internal fun enabledHookCount(hooks: List<HookInfo>, mask: UInt): Int = hooks.count { it.isEnabledIn(mask) }
+
+internal fun HookInfo.isEditableForFileHiding(useNoMount: Boolean): Boolean = !daemonControlled || !useNoMount
+
+internal fun bulkHookMask(current: UInt, enable: Boolean, preserveSusfs: Boolean): UInt {
+    val target = if (enable) UInt.MAX_VALUE else 0u
+    val susfsBit = 1u shl 18
+    return if (preserveSusfs) (target and susfsBit.inv()) or (current and susfsBit) else target
+}
+
 val ALL_HOOKS =
     listOf(
         HookInfo(
