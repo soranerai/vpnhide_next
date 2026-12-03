@@ -38,10 +38,8 @@ import dev.soranerai.vpnhidenext.db.DbMassPortRule
 import dev.soranerai.vpnhidenext.db.DbPortRule
 import dev.soranerai.vpnhidenext.db.PolicyListMode
 import dev.soranerai.vpnhidenext.ui.theme.TelBlue
-import dev.soranerai.vpnhidenext.ui.theme.TelCyan
 import dev.soranerai.vpnhidenext.ui.theme.TelGreen
 import dev.soranerai.vpnhidenext.ui.theme.TelOrange
-import dev.soranerai.vpnhidenext.ui.theme.TelPink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -228,12 +226,12 @@ internal fun AppSettingsScreen(
                                     app = app,
                                     hooks = ALL_HOOKS.filter { app == null || !it.daemonControlled },
                                     isKernel = true,
-                                    accent = TelBlue,
+                                    accent = MaterialTheme.colorScheme.primary,
                                 )
                             }
 
                             1 -> {
-                                HookPage(app = app, hooks = ALL_JAVA_HOOKS, isKernel = false, accent = TelCyan)
+                                HookPage(app = app, hooks = ALL_JAVA_HOOKS, isKernel = false, accent = MaterialTheme.colorScheme.secondary)
                             }
 
                             else -> {
@@ -268,12 +266,12 @@ internal fun AppSettingsScreen(
                         // don't fit three-across without wrapping.
                         tabs =
                             if (allowlist) {
-                                listOf(PillTab(Icons.Filled.Dns, "P", accent = TelPink))
+                                listOf(PillTab(Icons.Filled.Dns, "P", accent = MaterialTheme.colorScheme.tertiary))
                             } else {
                                 listOf(
-                                    PillTab(Icons.Filled.Memory, "N", accent = TelBlue),
-                                    PillTab(Icons.Filled.Code, "F", accent = TelCyan),
-                                    PillTab(Icons.Filled.Dns, "P", accent = TelPink),
+                                    PillTab(Icons.Filled.Memory, "N", accent = MaterialTheme.colorScheme.primary),
+                                    PillTab(Icons.Filled.Code, "F", accent = MaterialTheme.colorScheme.secondary),
+                                    PillTab(Icons.Filled.Dns, "P", accent = MaterialTheme.colorScheme.tertiary),
                                 )
                             },
                         selectedIndex = pagerState.currentPage,
@@ -293,8 +291,8 @@ internal fun AppSettingsScreen(
                     ) {
                         FloatingActionButton(
                             onClick = { openAddRule() },
-                            containerColor = TelPink,
-                            contentColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.size(60.dp),
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
@@ -683,12 +681,6 @@ private fun HookMaskEditor(
                             }
                             onMaskChange(newMask)
                         },
-                        colors =
-                            SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = accent,
-                                checkedBorderColor = accent,
-                            ),
                     )
                 }
             }
@@ -761,7 +753,7 @@ private fun PortsTab(
                             },
                         ),
                     icon = if (listMode == PolicyListMode.ALLOWLIST) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    tint = TelPink,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
                 if (app != null && !app.portHiding) {
@@ -780,7 +772,7 @@ private fun PortsTab(
                                 Icons.Default.Dns,
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
-                                tint = TelPink.copy(alpha = 0.4f),
+                                tint = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f),
                             )
                             Spacer(Modifier.height(16.dp))
                             Text(
@@ -888,7 +880,7 @@ private fun PortRuleCard(
     onDelete: () -> Unit,
     onToggle: () -> Unit,
 ) {
-    val accent = if (isReadOnly) MaterialTheme.colorScheme.secondary else TelPink
+    val accent = if (isReadOnly) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
     ElevatedCard(
         onClick = if (isReadOnly) ({}) else onEdit,
         shape = RoundedCornerShape(12.dp),
@@ -898,7 +890,7 @@ private fun PortRuleCard(
                     if (isReadOnly) {
                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
                     } else {
-                        TelPink.copy(alpha = 0.08f)
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f)
                     },
             ),
     ) {
@@ -943,12 +935,6 @@ private fun PortRuleCard(
                 Switch(
                     checked = rule.enabled,
                     onCheckedChange = { onToggle() },
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = accent,
-                            checkedBorderColor = accent,
-                        ),
                 )
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onDelete) {
@@ -986,9 +972,9 @@ private fun PortRuleScreen(
 
     val fieldColors =
         OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = TelPink,
-            focusedLabelColor = TelPink,
-            cursorColor = TelPink,
+            focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+            focusedLabelColor = MaterialTheme.colorScheme.tertiary,
+            cursorColor = MaterialTheme.colorScheme.tertiary,
         )
 
     val currentRule =
@@ -1075,7 +1061,7 @@ private fun PortRuleScreen(
                             ),
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TelPink, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -1193,7 +1179,7 @@ private fun PortRuleScreen(
                 PillTabSelector(
                     tabs =
                         PortProtocol.values().map { p ->
-                            PillTab(icon = null, label = protocolLabels.getValue(p), accent = TelPink)
+                            PillTab(icon = null, label = protocolLabels.getValue(p), accent = MaterialTheme.colorScheme.tertiary)
                         },
                     selectedIndex = PortProtocol.values().indexOf(protocol),
                     onSelect = { index -> protocol = PortProtocol.values()[index] },
@@ -1242,7 +1228,7 @@ private fun PortRuleScreen(
                     InlineHintBanner(
                         text = stringResource(R.string.ports_redundant_rules_removed_warning, rulesToRemove.size),
                         icon = Icons.Filled.Info,
-                        tint = TelPink,
+                        tint = MaterialTheme.colorScheme.tertiary,
                     )
                 }
             }

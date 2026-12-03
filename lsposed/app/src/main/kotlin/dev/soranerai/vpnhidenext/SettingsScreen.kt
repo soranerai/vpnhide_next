@@ -64,10 +64,6 @@ import androidx.core.content.FileProvider
 import dev.soranerai.vpnhidenext.db.JAVA_HOOK_BIT_HIDE_VPN_APPS
 import dev.soranerai.vpnhidenext.db.JAVA_HOOK_BIT_SELF_HIDE
 import dev.soranerai.vpnhidenext.db.SettingsBackupHelper
-import dev.soranerai.vpnhidenext.ui.theme.TelBlue
-import dev.soranerai.vpnhidenext.ui.theme.TelCyan
-import dev.soranerai.vpnhidenext.ui.theme.TelGreen
-import dev.soranerai.vpnhidenext.ui.theme.TelOrange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,7 +151,7 @@ fun SettingsScreen(
                 SectionHeader(
                     stringResource(R.string.settings_section_diagnostics),
                     icon = Icons.Default.Troubleshoot,
-                    tint = TelBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp),
                 )
             }
@@ -167,7 +163,7 @@ fun SettingsScreen(
                 SectionHeader(
                     stringResource(R.string.settings_section_testing),
                     icon = Icons.Default.Science,
-                    tint = TelCyan,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.padding(start = 16.dp),
                 )
             }
@@ -177,7 +173,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_diagnostics_detail_title),
                         subtitle = stringResource(R.string.settings_diagnostics_detail_desc),
                         icon = Icons.Default.Assessment,
-                        iconTint = TelCyan,
+                        iconTint = MaterialTheme.colorScheme.secondary,
                         onClick = onOpenDiagnosticsDetail,
                     )
                 }
@@ -187,7 +183,7 @@ fun SettingsScreen(
                 SectionHeader(
                     stringResource(R.string.settings_section_experimental),
                     icon = Icons.Default.Whatshot,
-                    tint = TelOrange,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.padding(start = 16.dp),
                 )
             }
@@ -198,7 +194,7 @@ fun SettingsScreen(
                             title = stringResource(R.string.settings_battery_optimization_title),
                             subtitle = stringResource(R.string.settings_battery_optimization_desc),
                             icon = Icons.Default.BatteryAlert,
-                            iconTint = TelOrange,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
                             onClick = {
                                 // Not distributed via Play Store (root/Xposed module), so
                                 // the Play Store content policy this lint check guards
@@ -219,7 +215,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_hide_vpn_apps_desc),
                         checked = hideVpnApps,
                         icon = Icons.Default.VisibilityOff,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = hideVpnApps
                             hideVpnApps = newValue
@@ -237,7 +233,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_hide_self_desc),
                         checked = hideSelf,
                         icon = Icons.Default.Shield,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = hideSelf
                             hideSelf = newValue
@@ -255,7 +251,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_update_check_desc),
                         checked = updateCheckEnabled,
                         icon = Icons.Default.SystemUpdate,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = updateCheckEnabled
                             updateCheckEnabled = newValue
@@ -298,7 +294,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_health_check_desc),
                         checked = healthCheckEnabled,
                         icon = Icons.Default.MonitorHeart,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = healthCheckEnabled
                             healthCheckEnabled = newValue
@@ -319,7 +315,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_target_refresh_desc),
                         checked = targetRefreshEnabled,
                         icon = Icons.Default.Schedule,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = targetRefreshEnabled
                             targetRefreshEnabled = newValue
@@ -340,7 +336,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_use_nomount_file_hiding_desc),
                         checked = useNoMountForFileHiding,
                         icon = Icons.Default.VisibilityOff,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = useNoMountForFileHiding
                             useNoMountForFileHiding = newValue
@@ -361,7 +357,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_toggle_self_test_vpn_desc),
                         checked = selfTestVpnEnabled,
                         icon = Icons.Default.VpnKey,
-                        iconTint = TelOrange,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
                         onCheckedChange = { newValue ->
                             val previous = selfTestVpnEnabled
                             selfTestVpnEnabled = newValue
@@ -385,7 +381,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_about_project_title),
                         subtitle = stringResource(R.string.settings_about_project_desc),
                         icon = Icons.Default.Share,
-                        iconTint = TelBlue,
+                        iconTint = MaterialTheme.colorScheme.primary,
                         onClick = onOpenAboutProject,
                     )
                 }
@@ -505,7 +501,7 @@ private fun BackupRestoreCard() {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                SettingsRowIcon(icon = Icons.Default.SettingsBackupRestore, tint = TelBlue)
+                SettingsRowIcon(icon = Icons.Default.SettingsBackupRestore, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(R.string.backup_restore_title),
@@ -530,7 +526,7 @@ private fun BackupRestoreCard() {
                                 ).format(java.util.Date())
                         exportLauncher.launch("vpnhide_backup_$timestamp.json")
                     },
-                    tint = TelBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     enabled = !exporting && !importing,
                     loading = exporting,
                 )
@@ -543,7 +539,7 @@ private fun BackupRestoreCard() {
                             arrayOf("application/json", "application/octet-stream"),
                         )
                     },
-                    tint = TelBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     enabled = !exporting && !importing,
                     loading = importing,
                 )
@@ -575,7 +571,7 @@ private fun DebugLoggingCard() {
             modifier = Modifier.padding(16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SettingsRowIcon(icon = Icons.Default.BugReport, tint = TelBlue)
+            SettingsRowIcon(icon = Icons.Default.BugReport, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -639,7 +635,7 @@ private fun DebugLogExportCard(selfNeedsRestart: Boolean) {
             modifier = Modifier.padding(16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SettingsRowIcon(icon = Icons.AutoMirrored.Filled.Article, tint = TelBlue)
+            SettingsRowIcon(icon = Icons.AutoMirrored.Filled.Article, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -671,7 +667,7 @@ private fun DebugLogExportCard(selfNeedsRestart: Boolean) {
                             exporting = false
                         }
                     },
-                    tint = TelBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     enabled = !exporting,
                     loading = exporting,
                 )
@@ -681,7 +677,7 @@ private fun DebugLogExportCard(selfNeedsRestart: Boolean) {
                         icon = Icons.Default.Save,
                         contentDescription = stringResource(R.string.btn_save_debug),
                         onClick = { saveLauncher.launch(debugZipFile!!.name) },
-                        tint = TelBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                     SettingsSquareIconButton(
                         icon = Icons.Default.Share,
@@ -701,7 +697,7 @@ private fun DebugLogExportCard(selfNeedsRestart: Boolean) {
                                 }
                             context.startActivity(Intent.createChooser(intent, null))
                         },
-                        tint = TelBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

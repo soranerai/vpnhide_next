@@ -113,15 +113,29 @@ private val ExpressiveLightColorScheme =
 fun VpnHideTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     pureBlack: Boolean = true,
-    dynamicColor: Boolean = false, // Keep the app palette stable unless dynamic colors are explicitly requested.
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val colorScheme =
         when {
-            // Optional Monet colors remain available for callers that explicitly opt in.
+            // Android 12+ supplies a palette derived from the system wallpaper and settings.
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (darkTheme) {
+                    val dynamicScheme = dynamicDarkColorScheme(context)
+                    if (pureBlack) {
+                        dynamicScheme.copy(
+                            background = Color.Black,
+                            surface = dynamicScheme.surfaceContainerLow,
+                            surfaceContainerLowest = Color.Black,
+                            surfaceTint = Color.Transparent,
+                        )
+                    } else {
+                        dynamicScheme
+                    }
+                } else {
+                    dynamicLightColorScheme(context)
+                }
             }
 
             darkTheme -> {
@@ -137,7 +151,10 @@ fun VpnHideTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
 

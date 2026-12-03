@@ -1,6 +1,5 @@
 package dev.soranerai.vpnhidenext
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -305,10 +303,8 @@ internal fun ProtectionScreen(
                 } else {
                     apps.effectiveTargetUidCount(listMode)
                 }
-            val summaryBackgroundColor =
-                if (isSystemInDarkTheme()) Color(0xFF1B5E20) else Color(0xFFE8F5E9)
-            val summaryContentColor =
-                if (isSystemInDarkTheme()) Color.White else Color(0xFF1B5E20)
+            val summaryBackgroundColor = MaterialTheme.colorScheme.secondaryContainer
+            val summaryContentColor = MaterialTheme.colorScheme.onSecondaryContainer
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = summaryBackgroundColor,

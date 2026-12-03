@@ -34,7 +34,6 @@ import dev.soranerai.vpnhidenext.InterceptStatsCache
 import dev.soranerai.vpnhidenext.R
 import dev.soranerai.vpnhidenext.domain.models.InterceptStatsSummary
 import dev.soranerai.vpnhidenext.domain.models.summarize
-import dev.soranerai.vpnhidenext.ui.theme.TelGreen
 import kotlin.math.roundToInt
 
 private data class GreenSlice(
@@ -47,9 +46,8 @@ private data class GreenSlice(
 fun InterceptionStatsCard(onOpenDetails: () -> Unit = {}) {
     val stats by InterceptStatsCache.stats.collectAsState()
 
-    val darkTheme = isSystemInDarkTheme()
-    val containerColor = if (darkTheme) Color(0xFF1E3E28) else Color(0xFFE8F5E9)
-    val contentColor = if (darkTheme) Color(0xFFA5D6A7) else Color(0xFF2E7D32)
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val contentColor = MaterialTheme.colorScheme.onSurface
 
     AnimatedVisibility(
         visible = stats != null,
@@ -135,18 +133,21 @@ private fun InterceptionStatsCardContent(
 
             Spacer(Modifier.height(16.dp))
 
+            val darkTheme = isSystemInDarkTheme()
+            val frameworkColor = if (darkTheme) Color(0xFF63C9BB) else Color(0xFF006B60)
+            val portsColor = if (darkTheme) Color(0xFFFFBC78) else Color(0xFF965000)
             val slices =
                 listOf(
-                    GreenSlice(stringResource(R.string.dashboard_summary_native), summary.nativeTotal, TelGreen),
+                    GreenSlice(stringResource(R.string.dashboard_summary_native), summary.nativeTotal, MaterialTheme.colorScheme.primary),
                     GreenSlice(
                         stringResource(R.string.dashboard_summary_lsposed),
                         summary.lsposedTotal,
-                        TelGreen.copy(alpha = 0.65f),
+                        frameworkColor,
                     ),
                     GreenSlice(
                         stringResource(R.string.dashboard_summary_ports),
                         summary.portsTotal,
-                        TelGreen.copy(alpha = 0.35f),
+                        portsColor,
                     ),
                 ).filter { it.count > 0 }
 
@@ -337,12 +338,13 @@ private fun DonutChart(
         var startAngle = -90f
         slices.forEachIndexed { i, slice ->
             val sweep = animatedSweeps[i].value
+            val gap = if (slices.size > 1) minOf(3f, sweep * 0.15f) else 0f
             drawArc(
                 color = slice.color,
-                startAngle = startAngle,
-                sweepAngle = sweep,
+                startAngle = startAngle + gap / 2,
+                sweepAngle = (sweep - gap).coerceAtLeast(0f),
                 useCenter = false,
-                style = Stroke(width = strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                style = Stroke(width = strokeWidth),
                 size = Size(size.width - strokeWidth, size.height - strokeWidth),
                 topLeft =
                     androidx.compose.ui.geometry

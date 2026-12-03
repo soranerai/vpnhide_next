@@ -2,7 +2,6 @@ package dev.soranerai.vpnhidenext
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -150,13 +149,9 @@ private fun InterceptStatisticsSection(
     val scope = rememberCoroutineScope()
     val repository = remember { DashboardRepository(context.applicationContext) }
 
-    val darkTheme = isSystemInDarkTheme()
-    val containerColor = if (darkTheme) Color(0xFF1E3E28) else Color(0xFFE8F5E9)
-    val contentColor = if (darkTheme) Color(0xFFA5D6A7) else Color(0xFF2E7D32)
-    // Nested per-app cards stay in the same green family as the panel — a
-    // lighter/darker tonal step, not the theme's neutral surface — so they
-    // read as "inside this card" instead of an unrelated black/white pane.
-    val innerCardColor = if (darkTheme) Color(0xFF17331F) else Color.White
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val innerCardColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ElevatedCard(
         shape = RoundedCornerShape(16.dp),
@@ -342,14 +337,14 @@ private fun InterceptStatisticsSection(
                                             Surface(
                                                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp),
                                                 shape = CircleShape,
-                                                color = Color(0xFF2196F3),
+                                                color = MaterialTheme.colorScheme.secondary,
                                                 tonalElevation = 4.dp,
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Work,
                                                     contentDescription = null,
                                                     modifier = Modifier.padding(3.dp).size(12.dp),
-                                                    tint = Color.White,
+                                                    tint = MaterialTheme.colorScheme.onSecondary,
                                                 )
                                             }
                                         }
@@ -361,14 +356,18 @@ private fun InterceptStatisticsSection(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = appStat.appLabel,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (appStat.userId != 0) Color(0xFF2196F3) else Color.Unspecified,
+                                            color = if (appStat.userId != 0) MaterialTheme.colorScheme.secondary else Color.Unspecified,
                                         )
                                         Text(
                                             text = appStat.packageName,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
 
@@ -567,10 +566,9 @@ private fun PortStatisticsSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { DashboardRepository(context.applicationContext) }
-    val darkTheme = isSystemInDarkTheme()
-    val containerColor = if (darkTheme) Color(0xFF1E3E28) else Color(0xFFE8F5E9)
-    val contentColor = if (darkTheme) Color(0xFFA5D6A7) else Color(0xFF2E7D32)
-    val innerCardColor = if (darkTheme) Color(0xFF17331F) else Color.White
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val innerCardColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ElevatedCard(
         shape = RoundedCornerShape(16.dp),
@@ -678,6 +676,8 @@ private fun PortStatisticsSection(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = appStat.appLabel,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
@@ -752,13 +752,13 @@ private fun AppStatsIcon(
             Surface(
                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp),
                 shape = CircleShape,
-                color = Color(0xFF2196F3),
+                color = MaterialTheme.colorScheme.secondary,
             ) {
                 Icon(
                     imageVector = Icons.Default.Work,
                     contentDescription = null,
                     modifier = Modifier.padding(3.dp).size(12.dp),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSecondary,
                 )
             }
         }

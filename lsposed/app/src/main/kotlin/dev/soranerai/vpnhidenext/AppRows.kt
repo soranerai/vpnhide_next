@@ -71,7 +71,7 @@ internal fun AppRow(
                     text = app.label,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = if (app.userId != 0) Color(0xFF2196F3) else Color.Unspecified,
+                    color = if (app.userId != 0) MaterialTheme.colorScheme.secondary else Color.Unspecified,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -109,7 +109,7 @@ internal fun AppRow(
                     contentDescription = stringResource(R.string.app_row_settings_desc),
                     tint =
                         if (app.hasHookOverride || app.portRules.isNotEmpty()) {
-                            if (app.userId != 0) Color(0xFF2196F3) else MaterialTheme.colorScheme.primary
+                            if (app.userId != 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         },
@@ -159,8 +159,8 @@ private fun ProtectionChip(
     listMode: PolicyListMode = PolicyListMode.BLACKLIST,
     onClick: () -> Unit,
 ) {
-    val activeColor = if (userId != 0) Color(0xFF2196F3) else MaterialTheme.colorScheme.primary
-    val onActiveColor = if (userId != 0) Color.White else MaterialTheme.colorScheme.onPrimary
+    val activeColor = if (userId != 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val onActiveColor = if (userId != 0) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary
     val color = if (active) activeColor else MaterialTheme.colorScheme.surfaceVariant
     val textColor = if (active) onActiveColor else MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -206,14 +206,14 @@ internal fun BoxScope.ProfileIconBadge(userId: Int) {
         Surface(
             modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp),
             shape = CircleShape,
-            color = Color(0xFF2196F3),
+            color = MaterialTheme.colorScheme.secondary,
             tonalElevation = 4.dp,
         ) {
             Icon(
                 imageVector = Icons.Default.Work,
                 contentDescription = null,
                 modifier = Modifier.padding(3.dp).size(12.dp),
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSecondary,
             )
         }
     }
