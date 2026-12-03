@@ -377,7 +377,7 @@ class HookEntry : XposedModule() {
                             "binderClass=${binder.javaClass.name} " +
                             "classLoader=${classLoader.javaClass.name}",
                     )
-                    handleServiceHook(name, binder, classLoader)
+                    handleServiceHook(name, binder, classLoader, "addService")
                 }
             },
         )
@@ -399,7 +399,7 @@ class HookEntry : XposedModule() {
                             "binderClass=${binder.javaClass.name} " +
                             "classLoader=${classLoader.javaClass.name}",
                     )
-                    handleServiceHook(name, binder, classLoader)
+                    handleServiceHook(name, binder, classLoader, "getService")
                 }
             },
         )
@@ -434,6 +434,9 @@ class HookEntry : XposedModule() {
                 }
                 attempts++
             }
+            if (hookedServices.none { it.startsWith("connectivity@") }) {
+                HookLog.e("VpnHide: connectivity service not found after $attempts polling attempts")
+            }
         }, "VpnHideServicePoller").start()
     }
 
@@ -458,7 +461,7 @@ class HookEntry : XposedModule() {
                     "binderClass=${binder.javaClass.name} " +
                     "classLoader=${classLoader.javaClass.name}",
             )
-            handleServiceHook(name, binder, classLoader)
+            handleServiceHook(name, binder, classLoader, "poll")
         } catch (t: Throwable) {
             HookLog.e("VpnHide: checkAndHookExistingService($name) failed: ${t::class.java.simpleName}: ${t.message}")
         }
@@ -468,6 +471,7 @@ class HookEntry : XposedModule() {
         name: String,
         binder: android.os.IBinder,
         classLoader: ClassLoader,
+        source: String,
     ) {
         val hookKey = "$name@${System.identityHashCode(classLoader)}"
         // Reserve before installing: lookups can re-enter getService while
@@ -478,6 +482,7 @@ class HookEntry : XposedModule() {
         try {
             when (name) {
                 "connectivity" -> {
+                    HookLog.status("VpnHide: connectivity attach source=$source class=${binder.javaClass.name} loader=$classLoader")
                     HookLog.i("VpnHide: Installing APEX Connectivity hooks on ${binder.javaClass.name}...")
                     // The binder class is the live APEX/OEM ConnectivityService
                     // class. Do not resolve its name through a delegating loader.

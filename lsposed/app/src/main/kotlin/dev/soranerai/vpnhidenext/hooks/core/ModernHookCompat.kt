@@ -78,6 +78,10 @@ object XposedBridge {
         ModernHookCompat.requireApi().log(android.util.Log.DEBUG, "VpnHide", message)
     }
 
+    fun logStatus(priority: Int, message: String) {
+        ModernHookCompat.requireApi().log(priority, null, message)
+    }
+
     private fun hook(
         executable: java.lang.reflect.Executable,
         callback: MethodHook,

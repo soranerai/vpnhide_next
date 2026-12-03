@@ -8,7 +8,8 @@ import dev.soranerai.vpnhidenext.hooks.core.XposedBridge
  * The hook process must not probe the app's private directory or leave a
  * shared policy/debug file in /data/system. Until an explicit access-controlled
  * logging bridge exists, hot-path logging remains disabled in this process;
- * install errors are still emitted through [e] when enabled by a future bridge.
+ * Installation status and errors use the framework's default log tag so they
+ * are included in Vector's module log. Per-call info remains disabled.
  */
 internal object HookLog {
     @Volatile private var enabled: Boolean = false
@@ -24,6 +25,8 @@ internal object HookLog {
     }
 
     fun e(msg: String) {
-        XposedBridge.log(msg)
+        XposedBridge.logStatus(android.util.Log.ERROR, msg)
     }
+
+    fun status(msg: String) = XposedBridge.logStatus(android.util.Log.INFO, msg)
 }

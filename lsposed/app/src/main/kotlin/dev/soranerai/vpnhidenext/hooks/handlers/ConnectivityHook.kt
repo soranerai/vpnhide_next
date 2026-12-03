@@ -234,7 +234,7 @@ object ConnectivityHook {
                 .distinct()
                 .toList()
         if (methods.isEmpty()) {
-            HookLog.i("VpnHide: startNattKeepaliveWithFd is unavailable on ${csClass.name}")
+            HookLog.status("VpnHide: startNattKeepaliveWithFd unavailable on ${csClass.name}")
             return
         }
 
@@ -272,6 +272,7 @@ object ConnectivityHook {
             }
         }
         HookLog.i("VpnHide: NAT-T keepalive guard installed on $installed overload(s)")
+        HookLog.status("VpnHide: NAT-T keepalive guard installed=$installed candidates=${methods.size}")
     }
 
     private fun closeTransferredParcelFileDescriptor(args: List<Any?>) {
@@ -350,7 +351,7 @@ object ConnectivityHook {
                     }
                 },
             )
-            HookLog.i("VpnHide: $method hook installed")
+            HookLog.status("VpnHide: $method hook installed on ${networkMethod.declaringClass.name}")
         } catch (t: Throwable) {
             HookLog.e("VpnHide: failed to hook $method: ${t.message}")
         }
