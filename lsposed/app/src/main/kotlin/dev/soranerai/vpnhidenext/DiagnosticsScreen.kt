@@ -383,7 +383,7 @@ internal fun getPlaceholderResults(
         native =
             nativeNames.map { rid ->
                 if (isCheckSkipped(rid, hookMask)) {
-                    CheckResult(res.getString(rid), true, "", isSkipped = true)
+                    CheckResult(res.getString(rid), true, "Skipped: all kernel hooks associated with this check are disabled", isSkipped = true)
                 } else {
                     CheckResult(res.getString(rid), null, "", isRunning = true)
                 }
@@ -413,7 +413,7 @@ internal suspend fun runAllChecks(
             {
                 val name = res.getString(resId)
                 if (isCheckSkipped(resId, hookMask)) {
-                    CheckResult(name, true, "", isSkipped = true)
+                    CheckResult(name, true, "Skipped: all kernel hooks associated with this check are disabled", isSkipped = true)
                 } else {
                     nativeCheck(name, block)
                 }
@@ -426,7 +426,7 @@ internal suspend fun runAllChecks(
             {
                 val name = res.getString(resId)
                 if (isCheckSkipped(resId, hookMask)) {
-                    CheckResult(name, true, "", isSkipped = true)
+                    CheckResult(name, true, "Skipped: all kernel hooks associated with this check are disabled", isSkipped = true)
                 } else {
                     fn(name)
                 }
@@ -603,8 +603,8 @@ private fun checkActiveNetworkCapabilities(
     cm: ConnectivityManager,
     name: String,
 ): CheckResult {
-    val net = cm.activeNetwork ?: return CheckResult(name, true, "no active network")
-    val caps = cm.getNetworkCapabilities(net) ?: return CheckResult(name, true, "no capabilities")
+    val net = cm.activeNetwork ?: return CheckResult(name, true, "No active network; this check was not assessed")
+    val caps = cm.getNetworkCapabilities(net) ?: return CheckResult(name, true, "NetworkCapabilities unavailable; transport and capability fields were not assessed")
 
     val hasVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     val notVpn = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -676,7 +676,7 @@ private fun checkNetworkInterfaceEnum(name: String): CheckResult {
     return try {
         val ifaces =
             NetworkInterface.getNetworkInterfaces()
-                ?: return CheckResult(name, true, "returned null")
+                ?: return CheckResult(name, true, "NetworkInterface.getNetworkInterfaces() returned null; interfaces were not enumerated")
         val allNames = mutableListOf<String>()
         val vpnNames = mutableListOf<String>()
         for (iface in ifaces) {
@@ -701,7 +701,7 @@ private fun checkAllNetworksVpn(
     name: String,
 ): CheckResult {
     val networks = cm.allNetworks
-    if (networks.isEmpty()) return CheckResult(name, true, "no networks")
+    if (networks.isEmpty()) return CheckResult(name, true, "No networks returned; there were no network records to inspect")
     val vpnNetworks =
         networks.filter { net ->
             cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ==
@@ -720,8 +720,8 @@ private fun checkActiveLinkProperties(
     cm: ConnectivityManager,
     name: String,
 ): CheckResult {
-    val net = cm.activeNetwork ?: return CheckResult(name, true, "no active network")
-    val lp = cm.getLinkProperties(net) ?: return CheckResult(name, true, "no link properties")
+    val net = cm.activeNetwork ?: return CheckResult(name, true, "No active network; this check was not assessed")
+    val lp = cm.getLinkProperties(net) ?: return CheckResult(name, true, "LinkProperties unavailable; interface, routes and DNS were not assessed")
 
     val ifname = lp.interfaceName ?: "(null)"
     val isVpnIface = IfaceLists.isVpnIface(ifname)
@@ -768,7 +768,7 @@ private fun checkLinkPropertiesDns(
     name: String,
 ): CheckResult {
     val networks = cm.allNetworks
-    if (networks.isEmpty()) return CheckResult(name, true, "no networks")
+    if (networks.isEmpty()) return CheckResult(name, true, "No networks returned; there were no network records to inspect")
 
     val leaked = mutableListOf<String>()
     for (net in networks) {
@@ -898,7 +898,7 @@ private fun checkNetworkCallback(
     }
 
     if (!receivedCallback) {
-        return CheckResult(name, true, "no callback received (timeout)")
+        return CheckResult(name, true, "No default-network callback received within 500 ms; callback contents were not assessed")
     }
 
     val failed = hasVpnTransport || hasVpnInterface || netIdDiscrepancy
@@ -953,7 +953,7 @@ private fun checkVpnCallbackSuppression(
     val passed = !callbackTriggered
     val detail =
         if (passed) {
-            "VPN network callback suppressed successfully"
+            "No VPN onAvailable callback received within 300 ms; this alone does not establish why"
         } else {
             "leak detected: VPN network callback triggered onAvailable!"
         }
@@ -982,7 +982,7 @@ private fun checkGetNetworkForType(
             }
         return CheckResult(name, passed, detail)
     } catch (e: Exception) {
-        return CheckResult(name, true, "not supported or error: ${e.message}")
+        return CheckResult(name, true, "getNetworkForType(TYPE_VPN) was unavailable or failed: ${e.javaClass.simpleName}: ${e.message}; no network result was assessed")
     }
 }
 

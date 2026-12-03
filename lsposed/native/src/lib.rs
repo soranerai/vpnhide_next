@@ -508,7 +508,7 @@ unsafe fn with_inet_dgram_socket(f: impl FnOnce(libc::c_int) -> CheckOutput) -> 
         if err == libc::ECONNREFUSED {
             return CheckOutput::network_blocked("no network access");
         }
-        return CheckOutput::fail("check error");
+        return CheckOutput::fail(format!("IPv4 datagram socket creation failed: errno {err}"));
     }
     let out = f(fd);
     unsafe { libc::close(fd) };
@@ -532,7 +532,7 @@ fn check_ioctl_siocgifflags() -> CheckOutput {
                         "SIOCGIFFLAGS(tun0): interface is absent (errno {err})"
                     ))
                 } else {
-                    CheckOutput::fail("check error")
+                    CheckOutput::fail(format!("SIOCGIFFLAGS(tun0) failed: errno {err}"))
                 }
             } else {
                 let flags = ifr.ifr_ifru.ifru_flags as u32;
@@ -541,7 +541,7 @@ fn check_ioctl_siocgifflags() -> CheckOutput {
                         "SIOCGIFFLAGS(tun0): interface is not UP (flags 0x{flags:x})"
                     ))
                 } else {
-                    CheckOutput::fail("VPN detected")
+                    CheckOutput::fail(format!("SIOCGIFFLAGS(tun0) returned UP; flags=0x{flags:x}"))
                 }
             }
         })
@@ -565,7 +565,7 @@ fn check_ioctl_siocgifmtu() -> CheckOutput {
                         "SIOCGIFMTU(tun0): interface is absent (errno {err})"
                     ))
                 } else {
-                    CheckOutput::fail("check error")
+                    CheckOutput::fail(format!("SIOCGIFMTU(tun0) failed: errno {err}"))
                 }
             } else {
                 // Check if UP using SIOCGIFFLAGS
@@ -579,7 +579,7 @@ fn check_ioctl_siocgifmtu() -> CheckOutput {
                         ));
                     }
                 }
-                CheckOutput::fail("VPN detected")
+                CheckOutput::fail("SIOCGIFMTU(tun0): tun0 was visible and not confirmed down")
             }
         })
     }
@@ -595,7 +595,7 @@ fn check_ioctl_siocgifconf() -> CheckOutput {
             ifc.ifc_ifcu.ifcu_buf = buf.as_mut_ptr().cast();
 
             if libc::ioctl(fd, libc::SIOCGIFCONF as _, &mut ifc) < 0 {
-                return CheckOutput::fail("check error");
+                return CheckOutput::fail(format!("SIOCGIFCONF failed: errno {}", last_os_errno()));
             }
 
             let count = ifc.ifc_len as usize / std::mem::size_of::<libc::ifreq>();
@@ -619,7 +619,7 @@ fn check_getifaddrs() -> CheckOutput {
     unsafe {
         let mut addrs: *mut libc::ifaddrs = std::ptr::null_mut();
         if libc::getifaddrs(&mut addrs) != 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!("getifaddrs failed: errno {}", last_os_errno()));
         }
 
         let mut vpn: Vec<String> = Vec::new();
@@ -653,17 +653,31 @@ fn check_proc_file(path: &str) -> CheckOutput {
                     "{path}: access denied by SELinux; the surface is hidden from this app"
                 ));
             }
-            CheckOutput::fail("check error")
+            CheckOutput::fail(format!("{path}: read failed: {e}"))
         }
         Ok(content) => {
-            let has_active_vpn = content.lines().any(|line| {
-                line.split_ascii_whitespace().any(|word| {
-                    let cleaned = clean_iface_name(word);
-                    is_vpn_iface(&cleaned) && is_interface_up(&cleaned)
+            let matches: Vec<String> = content
+                .lines()
+                .enumerate()
+                .filter_map(|(index, line)| {
+                    let names: Vec<String> = line
+                        .split_ascii_whitespace()
+                        .map(clean_iface_name)
+                        .filter(|name| is_vpn_iface(name) && is_interface_up(name))
+                        .collect();
+                    if names.is_empty() {
+                        None
+                    } else {
+                        Some(format!("line {}: {}", index + 1, names.join(", ")))
+                    }
                 })
-            });
-            if has_active_vpn {
-                CheckOutput::fail("VPN detected")
+                .take(20)
+                .collect();
+            if !matches.is_empty() {
+                CheckOutput::fail(format!(
+                    "{path}: active VPN interface references: {}",
+                    matches.join("; ")
+                ))
             } else {
                 CheckOutput::pass(format!(
                     "{path}: inspected {} line(s); no active VPN interface reference was visible",
@@ -714,7 +728,7 @@ fn open_netlink() -> Result<i32, CheckOutput> {
             return Err(if is_selinux_denial(&e) {
                 CheckOutput::pass("netlink socket: access denied by SELinux; no data exposed")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("NETLINK_ROUTE socket creation failed: {e}"))
             });
         }
 
@@ -838,7 +852,7 @@ pub fn check_netlink_getlink() -> CheckOutput {
                     "RTM_GETLINK: request denied by SELinux; no interface data exposed",
                 )
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETLINK request failed: {e}"))
             };
         }
 
@@ -923,9 +937,9 @@ fn check_netlink_getroute() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETROUTE request was denied; no route data was read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETROUTE request failed: {e}"))
             };
         }
 
@@ -970,9 +984,14 @@ fn check_netlink_getroute() -> CheckOutput {
         libc::close(fd);
 
         if vpn.is_empty() {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(
+                "RTM_GETROUTE: no active VPN interface name was found in the route replies received",
+            )
         } else {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "RTM_GETROUTE exposed routes via active VPN interfaces: {}",
+                vpn.join(", ")
+            ))
         }
     }
 }
@@ -1010,9 +1029,9 @@ fn check_netlink_anonymous_route() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETROUTE request was denied; no route data was read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETROUTE request failed: {e}"))
             };
         }
 
@@ -1056,9 +1075,13 @@ fn check_netlink_anonymous_route() -> CheckOutput {
         libc::close(fd);
 
         if anon_indices.is_empty() {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(
+                "RTM_GETROUTE: no unresolved output interface index was found in the route replies received",
+            )
         } else {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "RTM_GETROUTE returned output indices with no visible interface name: {anon_indices:?}"
+            ))
         }
     }
 }
@@ -1068,7 +1091,9 @@ fn check_sys_class_net() -> CheckOutput {
     let sysfs_bases = ["/sys/class/net", "/sys/devices/virtual/net"];
     let test_ifaces = ["tun0", "tun1", "wg0", "wg1", "ppp0", "ppp1"];
 
-    let mut any_leaked = false;
+    let mut found = Vec::new();
+    let mut unreadable = Vec::new();
+    let mut indeterminate = 0usize;
 
     for &base in &sysfs_bases {
         // 1. Try readdir
@@ -1076,23 +1101,34 @@ fn check_sys_class_net() -> CheckOutput {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if is_vpn_iface(&name) && is_interface_up(&name) {
-                    any_leaked = true;
+                    found.push(format!("{}/{} (directory)", base, name));
                 }
             }
+        } else {
+            unreadable.push(base.to_string());
         }
 
         // 2. Try Path Existence Oracle
         for &iface in &test_ifaces {
-            if check_path_via_oracle(base, iface) == Some(true) && is_interface_up(iface) {
-                any_leaked = true;
+            match check_path_via_oracle(base, iface) {
+                Some(true) if is_interface_up(iface) => {
+                    found.push(format!("{}/{} (path lookup)", base, iface))
+                }
+                None => indeterminate += 1,
+                _ => {}
             }
         }
     }
 
-    if any_leaked {
-        CheckOutput::fail("VPN detected")
+    if found.is_empty() {
+        CheckOutput::pass(format!(
+            "No active VPN interface found. Unreadable directories: {unreadable:?}; indeterminate path lookups: {indeterminate}"
+        ))
     } else {
-        CheckOutput::pass("not detected")
+        CheckOutput::fail(format!(
+            "Active VPN interface paths: {}; unreadable directories: {unreadable:?}; indeterminate path lookups: {indeterminate}",
+            found.join(", ")
+        ))
     }
 }
 
@@ -1207,7 +1243,10 @@ pub fn check_getsockopt_bind() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "SO_BINDTODEVICE: socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let vpn_iface = find_vpn_iface();
@@ -1226,8 +1265,11 @@ pub fn check_getsockopt_bind() -> CheckOutput {
         );
 
         if set_ret < 0 {
+            let errno = last_os_errno();
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(format!(
+                "SO_BINDTODEVICE({vpn_iface}) was rejected: errno {errno}; no binding was read back"
+            ));
         }
 
         let mut get_buf = [0u8; libc::IFNAMSIZ];
@@ -1249,9 +1291,13 @@ pub fn check_getsockopt_bind() -> CheckOutput {
 
         if !bound_device.is_empty() && is_vpn_iface(&bound_device) && is_interface_up(&bound_device)
         {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "SO_BINDTODEVICE read back active VPN interface {bound_device}"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "SO_BINDTODEVICE readback: return={get_ret}, device={bound_device:?}; readback errors cannot confirm a binding"
+            ))
         }
     }
 }
@@ -1264,11 +1310,14 @@ pub fn check_inet_diag() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, 4); // 4 is NETLINK_INET_DIAG
         if fd < 0 {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "NETLINK_INET_DIAG socket creation failed: errno {}",
+                last_os_errno()
+            ))
         } else {
             libc::close(fd);
             CheckOutput::fail(format!(
-                "VPN detected (socket opened successfully, fd={})",
+                "NETLINK_INET_DIAG socket opened successfully (fd={}); the socket was not denied",
                 fd
             ))
         }
@@ -1283,7 +1332,10 @@ pub fn check_getsockname_spoof() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "IPv4 UDP socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let mut dest: libc::sockaddr_in = std::mem::zeroed();
@@ -1302,7 +1354,7 @@ pub fn check_getsockname_spoof() -> CheckOutput {
             if err == libc::ECONNREFUSED {
                 return CheckOutput::network_blocked("no network access");
             }
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!("UDP connect to 8.8.8.8:53 failed: errno {err}"));
         }
 
         let mut local: libc::sockaddr_in = std::mem::zeroed();
@@ -1310,13 +1362,15 @@ pub fn check_getsockname_spoof() -> CheckOutput {
         let ret = libc::getsockname(fd, std::ptr::from_mut(&mut local).cast(), &mut local_len);
         if ret < 0 {
             libc::close(fd);
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(
+                "getsockname failed; the local socket address could not be read",
+            );
         }
         libc::close(fd);
 
         let mut addrs: *mut libc::ifaddrs = std::ptr::null_mut();
         if libc::getifaddrs(&mut addrs) != 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!("getifaddrs failed: errno {}", last_os_errno()));
         }
 
         let mut is_vpn = false;
@@ -1345,9 +1399,15 @@ pub fn check_getsockname_spoof() -> CheckOutput {
         libc::freeifaddrs(addrs);
 
         if is_vpn || !found {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "getsockname returned {}; matched visible interface={found}, matched active VPN interface={is_vpn}",
+                std::net::Ipv4Addr::from(local.sin_addr.s_addr.to_ne_bytes())
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "getsockname returned {}; the address matched a visible non-VPN interface",
+                std::net::Ipv4Addr::from(local.sin_addr.s_addr.to_ne_bytes())
+            ))
         }
     }
 }
@@ -1388,14 +1448,15 @@ pub fn check_netlink_getrule() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETRULE request was denied; rule data was not read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETRULE request failed: {e}"))
             };
         }
 
         let mut buf = [0u8; 32768];
-        let mut leaked = false;
+        let mut matches = Vec::new();
+        let mut inspected = 0usize;
         let hdr_plus_frh =
             std::mem::size_of::<libc::nlmsghdr>() + std::mem::size_of::<FibRuleHdr>();
 
@@ -1414,6 +1475,7 @@ pub fn check_netlink_getrule() -> CheckOutput {
                 len as usize,
                 libc::RTM_NEWRULE,
                 |b, offset, msg_len| {
+                    inspected += 1;
                     let data_start = offset + hdr_plus_frh;
                     let msg_end = offset + msg_len;
 
@@ -1454,7 +1516,7 @@ pub fn check_netlink_getrule() -> CheckOutput {
                         !oifname.is_empty() && is_vpn_iface(&oifname) && is_interface_up(&oifname);
 
                     if matches_vpn_iif || matches_vpn_oif {
-                        leaked = true;
+                        matches.push(format!("iif={iifname:?}, oif={oifname:?}, table={table_id}, uid={uid_start}-{uid_end} (range present={has_uid_range})"));
                     } else if has_uid_range {
                         let my_uid = libc::getuid();
                         if my_uid >= uid_start
@@ -1464,7 +1526,9 @@ pub fn check_netlink_getrule() -> CheckOutput {
                             && table_id != 253
                             && table_id > 100
                         {
-                            leaked = true;
+                            matches.push(format!(
+                                "table={table_id}, uid={uid_start}-{uid_end}, current_uid={my_uid}"
+                            ));
                         }
                     }
                 },
@@ -1475,10 +1539,15 @@ pub fn check_netlink_getrule() -> CheckOutput {
         }
         libc::close(fd);
 
-        if leaked {
-            CheckOutput::fail("VPN detected")
+        if matches.is_empty() {
+            CheckOutput::pass(format!(
+                "RTM_GETRULE: inspected {inspected} rules; no matching VPN interface or UID table"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::fail(format!(
+                "RTM_GETRULE: inspected {inspected} rules; matches: {}",
+                matches.join("; ")
+            ))
         }
     }
 }
@@ -1521,7 +1590,10 @@ pub fn check_tcp_mss() -> CheckOutput {
 
         let tcp_fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
         if tcp_fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "TCP socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let timeout = libc::timeval {
@@ -1567,9 +1639,13 @@ pub fn check_tcp_mss() -> CheckOutput {
         let suspicious = (udp_mtu > 0 && udp_mtu < 1380) || (tcp_mss > 0 && tcp_mss < 1340);
 
         if suspicious {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "IP_MTU={udp_mtu}, TCP_MAXSEG={tcp_mss}; positive values below 1380 / 1340 bytes respectively trigger this check (0 means unavailable)"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "IP_MTU={udp_mtu}, TCP_MAXSEG={tcp_mss}; thresholds are 1380 / 1340 bytes respectively (0 means unavailable)"
+            ))
         }
     }
 }
@@ -1586,7 +1662,7 @@ pub fn check_tcp_info_mss() -> CheckOutput {
             return if err == libc::ECONNREFUSED {
                 CheckOutput::network_blocked("no network access")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("TCP socket creation failed: errno {err}"))
             };
         }
 
@@ -1614,7 +1690,9 @@ pub fn check_tcp_info_mss() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "TCP connection to 8.8.8.8:53 failed; TCP_INFO MSS was not measured",
+            );
         }
 
         let mut info: TcpInfoMss = std::mem::zeroed();
@@ -1629,16 +1707,22 @@ pub fn check_tcp_info_mss() -> CheckOutput {
         libc::close(fd);
 
         if ret < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(
+                "getsockopt(TCP_INFO) failed; the send MSS could not be read",
+            );
         }
 
         let snd = info.tcpi_snd_mss;
         let suspicious = snd > 0 && snd < 1340;
 
         if suspicious {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "TCP_INFO tcpi_snd_mss={snd} bytes, below the 1340-byte threshold"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "TCP_INFO tcpi_snd_mss={snd} bytes; threshold 1340 (0 means unavailable)"
+            ))
         }
     }
 }
@@ -1651,7 +1735,10 @@ pub fn check_udp_pmtu() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "UDP socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         // Set IP_MTU_DISCOVER to IP_PMTUDISC_DO (2) to force PMTU discovery (DF flag set)
@@ -1664,8 +1751,11 @@ pub fn check_udp_pmtu() -> CheckOutput {
             std::mem::size_of_val(&val) as libc::socklen_t,
         );
         if opt_ret < 0 {
+            let errno = last_os_errno();
             libc::close(fd);
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "setsockopt(IP_MTU_DISCOVER, IP_PMTUDISC_DO) failed: errno {errno}"
+            ));
         }
 
         let mut dest: libc::sockaddr_in = std::mem::zeroed();
@@ -1679,8 +1769,9 @@ pub fn check_udp_pmtu() -> CheckOutput {
             std::mem::size_of_val(&dest) as libc::socklen_t,
         );
         if connect_ret < 0 {
+            let errno = last_os_errno();
             libc::close(fd);
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!("UDP connect to 8.8.8.8:53 failed: errno {errno}"));
         }
 
         // Send a 1382-byte payload. Combined with 20-byte IP header and 8-byte UDP header,
@@ -1693,12 +1784,18 @@ pub fn check_udp_pmtu() -> CheckOutput {
 
         if send_ret < 0 {
             if err_no == libc::EMSGSIZE {
-                CheckOutput::fail("VPN detected")
+                CheckOutput::fail(
+                    "A 1410-byte IPv4 UDP packet with PMTU discovery enabled was rejected with EMSGSIZE. The route MTU may be below 1410 bytes. If your VPN supports it, try setting its tunnel MTU to 1500; verify that the underlying network also supports it.",
+                )
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!(
+                    "Sending the 1410-byte IPv4 UDP packet failed: errno {err_no}"
+                ))
             }
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "Sent {send_ret} bytes of UDP payload with IP_PMTUDISC_DO; the 1410-byte IPv4 packet was accepted"
+            ))
         }
     }
 }
@@ -1739,9 +1836,9 @@ pub fn check_netlink_getneigh() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETNEIGH request was denied; neighbor data was not read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETNEIGH request failed: {e}"))
             };
         }
 
@@ -1807,9 +1904,15 @@ pub fn check_netlink_getneigh() -> CheckOutput {
         });
 
         if has_wlan && !physical_has_mac {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "RTM_GETNEIGH: {} neighbors; WLAN present={has_wlan}, physical neighbor with MAC={physical_has_mac}",
+                neighbors.len()
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "RTM_GETNEIGH: {} neighbors; WLAN present={has_wlan}, physical neighbor with MAC={physical_has_mac}",
+                neighbors.len()
+            ))
         }
     }
 }
@@ -1878,9 +1981,9 @@ fn visible_ifindexes_from_getlink() -> Result<Vec<u32>, CheckOutput> {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return Err(if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETLINK request was denied; interface indices were not read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETLINK request failed: {e}"))
             });
         }
 
@@ -1918,13 +2021,17 @@ pub fn check_qdisc_by_ifindex() -> CheckOutput {
     }
     // Anti-debug: if we're being analyzed, return a plausible but false result
     if check_anti_debug() {
-        return CheckOutput::pass("not detected");
+        return CheckOutput::pass(
+            "RTM_GETQDISC check was not run because anti-debug detection was triggered",
+        );
     }
 
     unsafe {
         let existing = probe_active_ifindexes();
         if existing.is_empty() {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "IPv6 index probing found no candidate interfaces; qdisc comparison was not run",
+            );
         }
 
         let visible = match visible_ifindexes_from_getlink() {
@@ -1939,7 +2046,9 @@ pub fn check_qdisc_by_ifindex() -> CheckOutput {
             .collect();
 
         if hidden.is_empty() {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "All candidate indices were visible in RTM_GETLINK; no qdisc comparison was needed",
+            );
         }
 
         let nl_fd = match open_netlink() {
@@ -1974,9 +2083,9 @@ pub fn check_qdisc_by_ifindex() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(nl_fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETQDISC request was denied; qdisc data was not read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETQDISC request failed: {e}"))
             };
         }
 
@@ -2008,9 +2117,13 @@ pub fn check_qdisc_by_ifindex() -> CheckOutput {
         libc::close(nl_fd);
 
         if leaked {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "RTM_GETQDISC referenced an index among candidates absent from RTM_GETLINK: {hidden:?}"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "RTM_GETQDISC replies did not reference candidate indices absent from RTM_GETLINK: {hidden:?}"
+            ))
         }
     }
 }
@@ -2046,9 +2159,14 @@ pub fn check_loopback_bind_conflict() -> CheckOutput {
         }
 
         if conflicts.is_empty() {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "No EADDRINUSE was observed on loopback TCP ports {ports:?}; other bind errors are not classified"
+            ))
         } else {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "TCP bind on 127.0.0.1 returned EADDRINUSE for ports {}; another application may also own them",
+                conflicts.join(", ")
+            ))
         }
     }
 }
@@ -2060,7 +2178,9 @@ pub fn check_bpf_iface_map() -> CheckOutput {
     }
     // Anti-debug: if we're being analyzed, return a plausible but false result
     if check_anti_debug() {
-        return CheckOutput::pass("not detected");
+        return CheckOutput::pass(
+            "BPF map check was not run because anti-debug detection was triggered",
+        );
     }
 
     unsafe {
@@ -2085,7 +2205,9 @@ pub fn check_bpf_iface_map() -> CheckOutput {
         }
 
         if fd < 0 {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "Could not open either netd interface BPF map path; map entries were not inspected",
+            );
         }
 
         // Map opened successfully! Now let's iterate over keys and values.
@@ -2142,9 +2264,14 @@ pub fn check_bpf_iface_map() -> CheckOutput {
         libc::close(fd);
 
         if vpn_ifaces.is_empty() {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(
+                "netd interface BPF map: no active VPN interface name was found in entries read",
+            )
         } else {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "netd interface BPF map exposed active VPN interfaces: {}",
+                vpn_ifaces.join(", ")
+            ))
         }
     }
 }
@@ -2180,7 +2307,7 @@ pub fn check_system_properties() -> CheckOutput {
             "net.interfaces.default.type",
             "net.interfaces.default.name",
         ];
-        let mut found = false;
+        let mut matches = Vec::new();
         let mut value_buf = [0 as libc::c_char; 96]; // PROP_VALUE_MAX is 92
         for &key in &keys {
             let c_key = std::ffi::CString::new(key).unwrap();
@@ -2193,15 +2320,21 @@ pub fn check_system_properties() -> CheckOutput {
                         || key.contains("tun")
                         || key.contains("vpn");
                     if is_vpn_val {
-                        found = true;
+                        matches.push(format!("{key}={val_str}"));
                     }
                 }
             }
         }
-        if found {
-            CheckOutput::fail("VPN detected")
+        if matches.is_empty() {
+            CheckOutput::pass(format!(
+                "Checked {} Android network property names; no nonempty value matched the VPN heuristic",
+                keys.len()
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::fail(format!(
+                "Android network properties matching the VPN heuristic: {}",
+                matches.join(", ")
+            ))
         }
     }
 }
@@ -2221,7 +2354,9 @@ pub fn check_proc_sys_net_conf() -> CheckOutput {
     ];
     let test_ifaces = ["tun0", "tun1", "wg0", "wg1", "ppp0", "ppp1"];
 
-    let mut any_leaked = false;
+    let mut found = Vec::new();
+    let mut unreadable = Vec::new();
+    let mut indeterminate = 0usize;
 
     for path in &paths {
         // 1. Try readdir
@@ -2229,23 +2364,34 @@ pub fn check_proc_sys_net_conf() -> CheckOutput {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if is_vpn_iface(&name) && is_interface_up(&name) {
-                    any_leaked = true;
+                    found.push(format!("{}/{} (directory)", path, name));
                 }
             }
+        } else {
+            unreadable.push(path.to_string());
         }
 
         // 2. Try Path Existence Oracle
         for &iface in &test_ifaces {
-            if check_path_via_oracle(path, iface) == Some(true) && is_interface_up(iface) {
-                any_leaked = true;
+            match check_path_via_oracle(path, iface) {
+                Some(true) if is_interface_up(iface) => {
+                    found.push(format!("{}/{} (path lookup)", path, iface))
+                }
+                None => indeterminate += 1,
+                _ => {}
             }
         }
     }
 
-    if any_leaked {
-        CheckOutput::fail("VPN detected")
+    if found.is_empty() {
+        CheckOutput::pass(format!(
+            "No active VPN interface found. Unreadable directories: {unreadable:?}; indeterminate path lookups: {indeterminate}"
+        ))
     } else {
-        CheckOutput::pass("not detected")
+        CheckOutput::fail(format!(
+            "Active VPN interface paths: {}; unreadable directories: {unreadable:?}; indeterminate path lookups: {indeterminate}",
+            found.join(", ")
+        ))
     }
 }
 
@@ -2317,9 +2463,13 @@ pub fn check_ioctl_alternative() -> CheckOutput {
             }
 
             if leaked {
-                CheckOutput::fail("VPN detected")
+                CheckOutput::fail(format!(
+                    "An interface ioctl returned an index, address, netmask or hardware address for active interface {vpn_iface}"
+                ))
             } else {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass(format!(
+                    "No tested interface ioctl exposed active interface {vpn_iface}; unsupported or denied ioctls are also treated as no finding"
+                ))
             }
         })
     }
@@ -2335,9 +2485,11 @@ pub fn check_direct_syscall() -> CheckOutput {
         if fd < 0 {
             let e = std::io::Error::last_os_error();
             if is_selinux_denial(&e) {
-                return CheckOutput::pass("not detected");
+                return CheckOutput::pass(
+                    "Direct socket syscall was denied; SIOCGIFFLAGS was not run",
+                );
             } else {
-                return CheckOutput::fail("check error");
+                return CheckOutput::fail(format!("Direct socket syscall failed: {e}"));
             }
         }
         let fd = fd as libc::c_int;
@@ -2363,17 +2515,23 @@ pub fn check_direct_syscall() -> CheckOutput {
 
         if ret < 0 {
             if err == libc::ENODEV || err == libc::ENXIO {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass(
+                    "Direct SIOCGIFFLAGS returned ENODEV or ENXIO; interface was not visible",
+                )
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!(
+                    "Direct SIOCGIFFLAGS({vpn_iface}) failed: errno {err}"
+                ))
             }
         } else {
             let flags_ptr = std::ptr::from_ref(&ifr.ifr_ifru) as *const libc::c_short;
             let flags = *flags_ptr as u32;
             if flags & libc::IFF_UP as u32 == 0 {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("Direct SIOCGIFFLAGS returned an interface without IFF_UP")
             } else {
-                CheckOutput::fail("VPN detected")
+                CheckOutput::fail(format!(
+                    "Direct SIOCGIFFLAGS({vpn_iface}) returned flags=0x{flags:x}, including IFF_UP"
+                ))
             }
         }
     }
@@ -2387,7 +2545,10 @@ pub fn check_traceroute_rtt() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "TTL=1 UDP probe socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let on: libc::c_int = 1;
@@ -2400,7 +2561,9 @@ pub fn check_traceroute_rtt() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "IP_RECVERR could not be enabled; first hop was not measured",
+            );
         }
 
         let ttl: libc::c_int = 1;
@@ -2424,13 +2587,15 @@ pub fn check_traceroute_rtt() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(
+                "TTL=1 UDP connect to 8.8.8.8:53 failed; first hop was not measured",
+            );
         }
 
         let payload = b"ping";
         if libc::send(fd, payload.as_ptr().cast(), payload.len(), 0) < 0 {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("TTL=1 UDP send failed; first hop was not measured");
         }
 
         let mut fds = libc::pollfd {
@@ -2442,7 +2607,9 @@ pub fn check_traceroute_rtt() -> CheckOutput {
 
         if poll_ret <= 0 {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "No error-queue event arrived within 100 ms; first hop was not measured",
+            );
         }
 
         let mut msg: libc::msghdr = std::mem::zeroed();
@@ -2464,7 +2631,7 @@ pub fn check_traceroute_rtt() -> CheckOutput {
         libc::close(fd);
 
         if recv_ret < 0 {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("Could not read the error queue; first hop was not measured");
         }
 
         let mut gateway_ip = String::new();
@@ -2518,7 +2685,7 @@ pub fn check_traceroute_rtt() -> CheckOutput {
         }
 
         if gateway_ip.is_empty() {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("Error queue contained no IPv4 first-hop address");
         }
 
         let is_suspicious = gateway_ip.starts_with("10.8.")
@@ -2527,9 +2694,13 @@ pub fn check_traceroute_rtt() -> CheckOutput {
             || gateway_ip == "127.0.0.1";
 
         if is_suspicious {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "TTL=1 UDP first hop {gateway_ip} matched a VPN-associated address pattern; private addresses can also belong to ordinary networks"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "TTL=1 UDP first hop {gateway_ip} did not match the tested address patterns"
+            ))
         }
     }
 }
@@ -2558,7 +2729,10 @@ pub fn check_arm_timing() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_NONBLOCK, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "UDP timing socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let mut dest: libc::sockaddr_in = std::mem::zeroed();
@@ -2585,7 +2759,9 @@ pub fn check_arm_timing() -> CheckOutput {
         libc::close(fd);
 
         // Timing-only probe — informational, not a pass/fail signal on its own.
-        CheckOutput::pass("not detected")
+        CheckOutput::pass(
+            "UDP timing probe ran 100 iterations; this implementation does not calculate or classify timings",
+        )
     }
 }
 
@@ -2597,7 +2773,10 @@ pub fn check_udp_queue_pressure() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_NONBLOCK, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "nonblocking UDP queue socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let mut dest: libc::sockaddr_in = std::mem::zeroed();
@@ -2738,7 +2917,9 @@ pub fn check_timestamping_hw() -> CheckOutput {
             return if err == libc::ECONNREFUSED {
                 CheckOutput::network_blocked("no network access")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!(
+                    "SO_TIMESTAMPING UDP socket creation failed: errno {err}"
+                ))
             };
         }
 
@@ -2757,7 +2938,9 @@ pub fn check_timestamping_hw() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "SO_TIMESTAMPING could not be enabled; no timestamps were measured",
+            );
         }
 
         // Read back flags — kmod strips HW bits before the kernel sets sk_tsflags
@@ -2772,14 +2955,18 @@ pub fn check_timestamping_hw() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "SO_TIMESTAMPING flags could not be read back; no timestamps were measured",
+            );
         }
 
         let hw_bits = SOF_TIMESTAMPING_TX_HARDWARE | SOF_TIMESTAMPING_RAW_HARDWARE;
         if (actual_flags & hw_bits) == 0 {
             // kmod stripped hardware bits before the kernel could store them
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass(
+                "SO_TIMESTAMPING readback contained no hardware timestamp request bits",
+            );
         }
 
         // Hardware bits survived — send a packet and check actual timestamps
@@ -2795,13 +2982,13 @@ pub fn check_timestamping_hw() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("UDP connect failed; no transmit timestamp was measured");
         }
 
         let data = [0u8; 1];
         if libc::send(fd, data.as_ptr().cast(), 1, 0) < 0 {
             libc::close(fd);
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("UDP send failed; no transmit timestamp was measured");
         }
 
         // Wait up to 150 ms for the TX timestamp via MSG_ERRQUEUE
@@ -2833,7 +3020,7 @@ pub fn check_timestamping_hw() -> CheckOutput {
         libc::close(fd);
 
         if recv_ret < 0 {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("No transmit timestamp could be read from the error queue");
         }
 
         // Parse cmsghdr for SCM_TIMESTAMPING
@@ -2859,18 +3046,24 @@ pub fn check_timestamping_hw() -> CheckOutput {
         }
 
         if !found {
-            return CheckOutput::pass("not detected");
+            return CheckOutput::pass("The error queue contained no SCM_TIMESTAMPING record");
         }
 
         let has_hw = hw_sec != 0 || hw_nsec != 0;
         let has_sw = sw_sec != 0 || sw_nsec != 0;
 
         if has_hw {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "SO_TIMESTAMPING flags=0x{actual_flags:x}; hardware timestamp present={has_hw}, software timestamp present={has_sw}"
+            ))
         } else if has_sw {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "SO_TIMESTAMPING flags=0x{actual_flags:x}; software timestamp present, hardware timestamp absent"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "SO_TIMESTAMPING flags=0x{actual_flags:x}; hardware timestamp present={has_hw}, software timestamp present={has_sw}"
+            ))
         }
     }
 }
@@ -3135,7 +3328,9 @@ pub fn check_ipv6_link_local_bruteforce() -> CheckOutput {
                 named_vpn, ndp_tunnel, qdisc_tunnel, probably_tunnel_indices
             ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(
+                "IPv6 link-local probes found no named, NDP, queue-pressure or candidate tunnel indicators",
+            )
         }
     }
 }
@@ -3176,14 +3371,15 @@ pub fn check_uid_route_rules_leak() -> CheckOutput {
             let e = std::io::Error::last_os_error();
             libc::close(fd);
             return if is_selinux_denial(&e) {
-                CheckOutput::pass("not detected")
+                CheckOutput::pass("RTM_GETRULE request was denied; UID routing rules were not read")
             } else {
-                CheckOutput::fail("check error")
+                CheckOutput::fail(format!("RTM_GETRULE request failed: {e}"))
             };
         }
 
         let mut buf = [0u8; 32768];
-        let mut leaked = false;
+        let mut ranges = Vec::new();
+        let mut inspected = 0usize;
         let hdr_plus_frh =
             std::mem::size_of::<libc::nlmsghdr>() + std::mem::size_of::<FibRuleHdr>();
 
@@ -3199,6 +3395,7 @@ pub fn check_uid_route_rules_leak() -> CheckOutput {
                 len as usize,
                 libc::RTM_NEWRULE,
                 |b, offset, msg_len| {
+                    inspected += 1;
                     let data_start = offset + hdr_plus_frh;
                     let msg_end = offset + msg_len;
 
@@ -3219,7 +3416,7 @@ pub fn check_uid_route_rules_leak() -> CheckOutput {
                         && uid_end != u32::MAX
                         && (uid_end - uid_start > 0)
                     {
-                        leaked = true;
+                        ranges.push((uid_start, uid_end));
                     }
                 },
             );
@@ -3229,10 +3426,14 @@ pub fn check_uid_route_rules_leak() -> CheckOutput {
         }
         libc::close(fd);
 
-        if leaked {
-            CheckOutput::fail("VPN detected")
+        if ranges.is_empty() {
+            CheckOutput::pass(format!(
+                "RTM_GETRULE: inspected {inspected} rules; no UID range matched the application-range heuristic"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::fail(format!(
+                "RTM_GETRULE: inspected {inspected} rules; application UID ranges: {ranges:?}"
+            ))
         }
     }
 }
@@ -3245,7 +3446,10 @@ pub fn check_pmtu_cache_poisoning() -> CheckOutput {
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
         if fd < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(format!(
+                "IP_MTU UDP socket creation failed: errno {}",
+                last_os_errno()
+            ));
         }
 
         let mut dest: libc::sockaddr_in = std::mem::zeroed();
@@ -3260,7 +3464,9 @@ pub fn check_pmtu_cache_poisoning() -> CheckOutput {
         ) < 0
         {
             libc::close(fd);
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail(
+                "IP_MTU UDP connect to 8.8.8.8:53 failed; route MTU was not read",
+            );
         }
 
         let mut mtu: libc::c_int = 0;
@@ -3277,13 +3483,17 @@ pub fn check_pmtu_cache_poisoning() -> CheckOutput {
         libc::close(fd);
 
         if ret < 0 {
-            return CheckOutput::fail("check error");
+            return CheckOutput::fail("getsockopt(IP_MTU) failed; route MTU was not read");
         }
 
         if mtu > 0 && mtu < 1380 {
-            CheckOutput::fail("VPN detected")
+            CheckOutput::fail(format!(
+                "IP_MTU={mtu} bytes, below the 1380-byte threshold; this can also reflect a genuinely small network MTU"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "IP_MTU={mtu} bytes; threshold 1380 (0 means unavailable)"
+            ))
         }
     }
 }
@@ -3297,12 +3507,14 @@ pub fn check_underlay_port_conflict() -> CheckOutput {
         let ip = match find_active_physical_ip_and_mask() {
             Some((ip, _)) => ip,
             None => {
-                return CheckOutput::pass("not detected");
+                return CheckOutput::pass(
+                    "No active physical IPv4 address was available; UDP port bind checks were not run",
+                );
             }
         };
 
         let ports: [u16; 5] = [500, 4500, 1194, 1701, 51820];
-        let mut any_conflict = false;
+        let mut conflicts = Vec::new();
 
         for &port in &ports {
             let sock = libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0);
@@ -3324,16 +3536,20 @@ pub fn check_underlay_port_conflict() -> CheckOutput {
             if ret < 0 {
                 let err_no = last_os_errno();
                 if err_no == libc::EADDRINUSE {
-                    any_conflict = true;
+                    conflicts.push(port);
                 }
             }
             libc::close(sock);
         }
 
-        if any_conflict {
-            CheckOutput::fail("VPN detected")
+        if !conflicts.is_empty() {
+            CheckOutput::fail(format!(
+                "Physical IPv4 UDP bind returned EADDRINUSE for ports {conflicts:?}; another application may also own them"
+            ))
         } else {
-            CheckOutput::pass("not detected")
+            CheckOutput::pass(format!(
+                "No EADDRINUSE on physical IPv4 UDP ports {ports:?}; other socket and bind errors are not classified"
+            ))
         }
     }
 }
@@ -3345,7 +3561,9 @@ pub fn check_rtm_getlink_trim_oracle() -> CheckOutput {
     }
     let existing = probe_active_ifindexes();
     if existing.is_empty() {
-        return CheckOutput::pass("not detected");
+        return CheckOutput::pass(
+            "IPv6 index probing found no candidate interfaces; RTM_GETLINK comparison was not run",
+        );
     }
 
     let visible = match visible_ifindexes_from_getlink() {
@@ -3356,9 +3574,13 @@ pub fn check_rtm_getlink_trim_oracle() -> CheckOutput {
     let hidden = existing.iter().any(|idx| !visible.contains(idx));
 
     if hidden {
-        CheckOutput::fail("VPN detected")
+        CheckOutput::fail(format!(
+            "IPv6 bind probe candidates {existing:?}; RTM_GETLINK visible indices {visible:?}; at least one candidate was absent from the dump"
+        ))
     } else {
-        CheckOutput::pass("not detected")
+        CheckOutput::pass(format!(
+            "All IPv6 bind probe candidates {existing:?} appeared in RTM_GETLINK indices {visible:?}"
+        ))
     }
 }
 
