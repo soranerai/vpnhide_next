@@ -143,6 +143,12 @@ object ConnectivityHook {
                                     val nc = param.result as? NetworkCapabilities ?: return
                                     val copy = NetworkCapabilities(nc)
                                     if (ParcelHooks.sanitizeNetworkCapabilities(copy)) {
+                                        // These capabilities back REQUEST-type NetworkRequests, which must not carry
+                                        // non-zero link bandwidth or a set signal strength; Android 17 QPR2 rejects
+                                        // such requests on the ConnectivityService thread, crashing system_server.
+                                        XposedHelpers.callMethod(copy, "setLinkDownstreamBandwidthKbps", nc.linkDownstreamBandwidthKbps)
+                                        XposedHelpers.callMethod(copy, "setLinkUpstreamBandwidthKbps", nc.linkUpstreamBandwidthKbps)
+                                        XposedHelpers.callMethod(copy, "setSignalStrength", nc.signalStrength)
                                         HookContext.recordIntercept("ConnectivityService")
                                         param.result = copy
                                     }
