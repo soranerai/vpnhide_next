@@ -66,6 +66,7 @@ object ConnectivityHook {
         // by a ConnectivityService superclass. Legacy Xposed often resolved
         // that path implicitly; Modern API hooks the exact Executable, so
         // walk the hierarchy explicitly.
+        val callbackCounts = mutableMapOf<String, Int>()
         for (method in callbackMethods(csClass)) {
             // 1. ThreadLocal Context Injection
             if (method.name == "callCallbackForRequest" ||
@@ -101,22 +102,10 @@ object ConnectivityHook {
                                     }
 
                                 if (uid != -1 && HookContext.isTargetUid(uid)) {
-                                    var request: android.net.NetworkRequest? = null
-                                    var clazz: Class<*>? = nri.javaClass
-                                    while (clazz != null && clazz != Any::class.java) {
-                                        for (field in clazz.declaredFields) {
-                                            if (field.type == android.net.NetworkRequest::class.java) {
-                                                try {
-                                                    field.isAccessible = true
-                                                    request = field.get(nri) as? android.net.NetworkRequest
-                                                    if (request != null) break
-                                                } catch (_: Throwable) {
-                                                }
-                                            }
-                                        }
-                                        if (request != null) break
-                                        clazz = clazz.superclass
-                                    }
+                                    // Establish recipient context even when optional request
+                                    // metadata cannot be resolved on this platform.
+                                    HookContext.currentCallbackUid.set(uid)
+                                    val request = callbackNetworkRequest(nri)
 
                                     if (request != null &&
                                         request.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
@@ -127,7 +116,6 @@ object ConnectivityHook {
                                         return
                                     }
 
-                                    HookContext.currentCallbackUid.set(uid)
                                 }
                             }
 
@@ -136,6 +124,7 @@ object ConnectivityHook {
                             }
                         },
                     )
+                    callbackCounts[method.name] = (callbackCounts[method.name] ?: 0) + 1
                 } catch (t: Throwable) {
                     HookLog.e("VpnHide: failed to hook callback injector: ${t.message}")
                 }
@@ -173,6 +162,10 @@ object ConnectivityHook {
                 }
             }
         }
+        HookLog.status(
+            "VpnHide: callback hooks callCallbackForRequest=${callbackCounts["callCallbackForRequest"] ?: 0} " +
+                "sendPendingIntentForRequest=${callbackCounts["sendPendingIntentForRequest"] ?: 0}",
+        )
 
         try {
             val getDefaultProxyMethod =
@@ -700,6 +693,25 @@ object ConnectivityHook {
         method.name == "callCallbackForRequest" ||
             method.name == "sendPendingIntentForRequest" ||
             method.name.contains("DefaultNetworkCapabilities")
+    }
+
+    private fun callbackNetworkRequest(nri: Any): android.net.NetworkRequest? {
+        for (name in listOf("mNetworkRequestForCallback", "mRequest")) {
+            val request = try {
+                XposedHelpers.getObjectField(nri, name) as? android.net.NetworkRequest
+            } catch (_: Throwable) {
+                null
+            }
+            if (request != null) return request
+        }
+        // AOSP non-multilayer requests contain exactly one entry. Do not
+        // suppress a multilayer request merely because one layer is VPN.
+        val requests = try {
+            XposedHelpers.getObjectField(nri, "mRequests") as? List<*>
+        } catch (_: Throwable) {
+            null
+        }
+        return requests?.singleOrNull() as? android.net.NetworkRequest
     }
 
     private fun nestedMethods(clazz: Class<*>): Sequence<java.lang.reflect.Method> = sequence {
