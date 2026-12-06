@@ -1,7 +1,7 @@
 {
-  "version": "v3.1.0",
-  "versionCode": 30100,
-  "zipUrl": "https://github.com/soranerai/vpnhide_next/releases/download/v3.1.0/vpnhide-kmod-android15-6.6.zip",
-  "sha256": "950140e2601fe556c6b721ac45cebad94e831772739ad60390180879943c9832",
+  "version": "v3.1.1",
+  "versionCode": 30101,
+  "zipUrl": "https://github.com/soranerai/vpnhide_next/releases/download/v3.1.1/vpnhide-kmod-android15-6.6.zip",
+  "sha256": "113f449a2e466252211f59cfe15e96b30f002ab6b2e3c7d40af89c5670d10e1d",
   "changelog": "https://raw.githubusercontent.com/soranerai/vpnhide_next/main/update-json/changelog.md"
 }
