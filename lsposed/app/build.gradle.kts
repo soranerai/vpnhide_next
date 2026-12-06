@@ -49,7 +49,7 @@ android {
         applicationId = "dev.soranerai.vpnhidenext"
         minSdk = 29
         targetSdk = 35
-        versionCode = 30100
+        versionCode = 30101
         versionName = buildVersion
 
         ndk {

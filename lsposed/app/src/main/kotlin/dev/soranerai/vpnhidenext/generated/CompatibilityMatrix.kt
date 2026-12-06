@@ -16,4 +16,10 @@ internal val compatibilityMatrix: List<CompatibleRelease> =
             builtIn = listOf("3.1.0"),
             kmod = listOf("3.1.0"),
         ),
+        CompatibleRelease(
+            lsposed = "3.1.1",
+            bridge = listOf("3.1.1"),
+            builtIn = listOf("3.1.0", "3.1.1"),
+            kmod = listOf("3.1.1"),
+        ),
     )

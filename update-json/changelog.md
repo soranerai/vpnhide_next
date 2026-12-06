@@ -1,3 +1,9 @@
+## v3.1.1
+
+### Fixed
+- Fix network callback handling on devices whose ConnectivityService contains unavailable platform types.
+- Prevent stale VPN path rules from accumulating in SUSFS LKM Guard and avoid starting duplicate VPNHide daemons.
+
 ## v3.1.0
 
 ### Added
@@ -57,8 +63,3 @@
 
 ### Fixed
 - Fix the kernel module lifecycle
-
-## v2.5.8
-
-### Fixed
-- Keep the backend-gate bypass available whenever checks have finished, including unclassified diagnostic failures, and route kpatch repairs without offering an unrelated kmod install.

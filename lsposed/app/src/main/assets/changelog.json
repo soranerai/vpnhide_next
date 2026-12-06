@@ -1,6 +1,24 @@
 {
   "history": [
     {
+      "version": "3.1.1",
+      "sections": [
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Fix network callback handling on devices whose ConnectivityService contains unavailable platform types.",
+              "ru": "Исправлена обработка сетевых callback на устройствах, где ConnectivityService ссылается на отсутствующие классы платформы."
+            },
+            {
+              "en": "Prevent stale VPN path rules from accumulating in SUSFS LKM Guard and avoid starting duplicate VPNHide daemons.",
+              "ru": "Предотвращено накопление устаревших правил путей VPN в SUSFS LKM Guard и повторный запуск демона VPNHide."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.1.0",
       "sections": [
         {
